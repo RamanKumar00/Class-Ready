@@ -604,6 +604,15 @@ export function startApp(root) {
     button.textContent = `Switch back to working ${kind}: ${fallback.label}`;
     button.hidden = false;
   };
+  const syncSelectToStream = (kind, stream) => {
+    const track = kind === "camera" ? stream.getVideoTracks()[0] : stream.getAudioTracks()[0];
+    const trackDeviceId = track?.getSettings?.().deviceId;
+    if (!trackDeviceId) return;
+    const select = byId(kind === "camera" ? "camera-select" : "microphone-select");
+    if (Array.from(select.options).some((opt) => opt.value === trackDeviceId)) {
+      select.value = trackDeviceId;
+    }
+  };
   const recordWorkingDevice = (kind, stream) => {
     const track = kind === "camera" ? stream.getVideoTracks()[0] : stream.getAudioTracks()[0];
     const devices = kind === "camera" ? cameraDevices : microphoneDevices;
@@ -832,8 +841,12 @@ export function startApp(root) {
   };
   const runDeviceTest = async (kind, generation) => {
     if (inFlightRequests[kind] > 0) {
-      setTest(kind, { status: "checking" });
-      setText(`${kind}-message`, "Waiting for your response to the open browser permission prompt…");
+      setTest(kind, { status: "not-tested" });
+      setText(
+        `${kind}-message`,
+        "A previous browser permission prompt is still open. Answer it (or reload the page), then click “Check my devices”.",
+      );
+      addHistory(`${kind === "camera" ? "Camera" : "Microphone"} check skipped while an earlier permission prompt is still open.`);
       return false;
     }
     const requestId = ++deviceRequestIds[kind];
@@ -883,6 +896,7 @@ export function startApp(root) {
       setTest(kind, { status: "passed" });
       await refreshDeviceLists(generation);
       if (generation !== checkGeneration || requestId !== deviceRequestIds[kind]) return false;
+      syncSelectToStream(kind, nextStream);
       recordWorkingDevice(kind, nextStream);
       addHistory(`${kind === "camera" ? "Camera" : "Microphone"} check passed (${lastWorkingDevice[kind]?.label ?? selectedDeviceLabel(kind)}).`);
       return true;
@@ -897,6 +911,12 @@ export function startApp(root) {
     } finally {
       clearPromptTimer(kind);
       inFlightRequests[kind] = Math.max(0, inFlightRequests[kind] - 1);
+      if (generation !== checkGeneration && inFlightRequests[kind] === 0) {
+        const msgEl = byId(`${kind}-message`);
+        if (msgEl.textContent?.includes("earlier") || msgEl.textContent?.includes("previous browser permission prompt")) {
+          setText(`${kind}-message`, "Previous permission prompt closed. Click “Check my devices” to test.");
+        }
+      }
     }
   };
   const runChecks = async () => {
@@ -975,6 +995,7 @@ export function startApp(root) {
       setTest(kind, { status: "passed" });
       await refreshDeviceLists(generation);
       if (generation !== checkGeneration || requestId !== deviceRequestIds[kind]) return;
+      syncSelectToStream(kind, nextStream);
       recordWorkingDevice(kind, nextStream);
       addHistory(`Switched ${kind} to ${lastWorkingDevice[kind]?.label ?? selectedDeviceLabel(kind)}.`);
     } catch (error) {
@@ -1222,10 +1243,16 @@ export function startApp(root) {
     troubleshootingSolved = false;
     troubleshootingSteps = [];
     stepIndex = 0;
-    byId("camera-select").innerHTML = '<option value="">Run the check to find cameras</option>';
-    byId("microphone-select").innerHTML = '<option value="">Run the check to find microphones</option>';
-    byId("camera-select").disabled = true;
-    byId("microphone-select").disabled = true;
+    const resetSelect = (id, label) => {
+      const select = byId(id);
+      const option = document.createElement("option");
+      option.value = "";
+      option.textContent = label;
+      select.replaceChildren(option);
+      select.disabled = true;
+    };
+    resetSelect("camera-select", "Run the check to find cameras");
+    resetSelect("microphone-select", "Run the check to find microphones");
     setCardStatus("speaker-status", speakerTest);
     setTest("camera", cameraTest);
     setTest("microphone", microphoneTest);
