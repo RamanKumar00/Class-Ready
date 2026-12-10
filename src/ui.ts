@@ -106,6 +106,7 @@ const markup = `
           <label class="field-label" for="camera-select">Camera</label>
           <select class="device-select" id="camera-select" disabled><option value="">Run the check to find cameras</option></select>
           <p class="card-message" id="camera-message">Your camera is not active until you choose to run the check.</p>
+          <button class="button button-secondary fallback-button" id="camera-fallback" type="button" hidden></button>
           <button class="text-button trouble-shortcut" data-problem="black-screen" type="button">Camera looks black?</button>
         </article>
 
@@ -123,6 +124,7 @@ const markup = `
           <label class="field-label" for="microphone-select">Microphone</label>
           <select class="device-select" id="microphone-select" disabled><option value="">Run the check to find microphones</option></select>
           <p class="card-message" id="microphone-message">Your microphone is not active until you choose to run the check.</p>
+          <button class="button button-secondary fallback-button" id="microphone-fallback" type="button" hidden></button>
           <button class="text-button trouble-shortcut" data-problem="microphone" type="button">Others can’t hear me?</button>
         </article>
 
@@ -283,6 +285,11 @@ export function startApp(root: HTMLElement): void {
   let speakerTimer = 0;
   let cameraDevices: MediaDeviceInfo[] = [];
   let microphoneDevices: MediaDeviceInfo[] = [];
+  const hasEnumeratedDevices: Record<DeviceKind, boolean> = { camera: false, microphone: false };
+  const lastWorkingDevice: Record<DeviceKind, { deviceId: string; label: string } | null> = {
+    camera: null,
+    microphone: null,
+  };
   let history: HistoryEntry[] = loadSessionHistory();
   const retestOutcomes: string[] = [];
   let hadFailure = { camera: false, microphone: false, speaker: false };
@@ -537,6 +544,7 @@ export function startApp(root: HTMLElement): void {
             "microphone-message",
             "No sound detected yet — speak into your microphone, check if it’s muted, or switch microphones.",
           );
+          updateFallbackButton("microphone");
         }
       }, 4000);
 
@@ -594,15 +602,89 @@ export function startApp(root: HTMLElement): void {
       });
     }
   };
+  const availableFallbackFor = (kind: DeviceKind): { deviceId: string; label: string } | null => {
+    const baseline = lastWorkingDevice[kind];
+    if (!baseline) return null;
+    const devices = kind === "camera" ? cameraDevices : microphoneDevices;
+    if (devices.length > 0 && !devices.some((device) => device.deviceId === baseline.deviceId)) {
+      return null;
+    }
+    const status = kind === "camera" ? cameraTest.status : microphoneTest.status;
+    const isSilentOtherMic =
+      kind === "microphone" &&
+      status === "passed" &&
+      !microphoneSignalDetected &&
+      selectedDeviceId("microphone") !== baseline.deviceId;
+    if (status === "failed" || isSilentOtherMic) return baseline;
+    return null;
+  };
+  const updateFallbackButton = (kind: DeviceKind): void => {
+    const button = byId<HTMLButtonElement>(`${kind}-fallback`);
+    const fallback = availableFallbackFor(kind);
+    if (!fallback) {
+      button.hidden = true;
+      button.textContent = "";
+      return;
+    }
+    button.textContent = `Switch back to working ${kind}: ${fallback.label}`;
+    button.hidden = false;
+  };
+  const recordWorkingDevice = (kind: DeviceKind, stream: MediaStream): void => {
+    const track = kind === "camera" ? stream.getVideoTracks()[0] : stream.getAudioTracks()[0];
+    const devices = kind === "camera" ? cameraDevices : microphoneDevices;
+    const trackDeviceId = track?.getSettings?.().deviceId || "";
+    const selectId = selectedDeviceId(kind);
+    const resolvedId = trackDeviceId || selectId || (devices[0]?.deviceId ?? "");
+    const matched = devices.find((device) => device.deviceId === resolvedId);
+    const label = matched?.label || track?.label || selectedDeviceLabel(kind);
+    if (resolvedId || (label && !label.startsWith("Default"))) {
+      lastWorkingDevice[kind] = { deviceId: resolvedId, label };
+    }
+    updateFallbackButton(kind);
+  };
+  const syncDeviceChanges = (
+    kind: DeviceKind,
+    previousDevices: MediaDeviceInfo[],
+    nextDevices: MediaDeviceInfo[],
+  ): void => {
+    const prevIds = new Set(previousDevices.map((device) => device.deviceId).filter(Boolean));
+    const nextIds = new Set(nextDevices.map((device) => device.deviceId).filter(Boolean));
+    if (hasEnumeratedDevices[kind]) {
+      const added = nextDevices.filter((device) => device.deviceId && !prevIds.has(device.deviceId));
+      if (added.length > 0) {
+        const addedNames = added.map((device, idx) => device.label || `${kind === "camera" ? "Camera" : "Microphone"} ${idx + 1}`).join(", ");
+        addHistory(`New ${kind} detected (${addedNames}). Select it in the ${kind} menu to test it.`);
+        const status = kind === "camera" ? cameraTest.status : microphoneTest.status;
+        if (status === "passed") {
+          setText(
+            `${kind}-message`,
+            `New ${kind} detected (${addedNames}). Choose it from the menu above to test it.`,
+          );
+        }
+      }
+      const baseline = lastWorkingDevice[kind];
+      if (baseline && baseline.deviceId && nextDevices.length > 0 && !nextIds.has(baseline.deviceId)) {
+        lastWorkingDevice[kind] = null;
+      }
+    }
+    if (nextDevices.some((device) => Boolean(device.deviceId))) {
+      hasEnumeratedDevices[kind] = true;
+    }
+    updateFallbackButton(kind);
+  };
   const refreshDeviceLists = async (generation: number): Promise<void> => {
     if (!navigator.mediaDevices?.enumerateDevices) return;
     try {
       const devices = await navigator.mediaDevices.enumerateDevices();
       if (generation !== checkGeneration) return;
+      const prevCameras = cameraDevices;
+      const prevMics = microphoneDevices;
       cameraDevices = devices.filter((device) => device.kind === "videoinput");
       microphoneDevices = devices.filter((device) => device.kind === "audioinput");
       populateDeviceSelect("camera", cameraDevices);
       populateDeviceSelect("microphone", microphoneDevices);
+      syncDeviceChanges("camera", prevCameras, cameraDevices);
+      syncDeviceChanges("microphone", prevMics, microphoneDevices);
     } catch (error) {
       if (generation !== checkGeneration) return;
       const name = errorName(error);
@@ -641,8 +723,12 @@ export function startApp(root: HTMLElement): void {
     else microphoneTest = test;
     setCardStatus(kind === "camera" ? "camera-status" : "microphone-status", test.status);
     let message: string;
+    const fallback = availableFallbackFor(kind);
     if (test.error) {
       message = errorMessage(kind, test.error);
+      if (fallback && test.status === "failed") {
+        message += ` Your previously tested ${kind} (${fallback.label}) worked earlier — you can switch back below.`;
+      }
     } else if (test.status === "passed") {
       message =
         kind === "camera"
@@ -657,6 +743,7 @@ export function startApp(root: HTMLElement): void {
           : "Your microphone is not active until you choose to run the check.";
     }
     setText(`${kind}-message`, message);
+    updateFallbackButton(kind);
     updateReadiness();
   };
   const attachTrackListeners = (
@@ -726,12 +813,16 @@ export function startApp(root: HTMLElement): void {
     byId<HTMLSelectElement>("problem-select").value = problem;
     const latestError =
       problem === "microphone" ? microphoneTest.error : problem === "speaker" ? speakerError : cameraTest.error ?? microphoneTest.error;
+    const targetKind: DeviceKind | null =
+      problem === "microphone" ? "microphone" : problem === "camera" || problem === "black-screen" ? "camera" : null;
+    const fallbackDeviceLabel = targetKind ? availableFallbackFor(targetKind)?.label : undefined;
     troubleshootingSteps = buildTroubleshootingSteps({
       problem,
       system,
       cameraPermission,
       microphonePermission,
       error: latestError,
+      fallbackDeviceLabel,
     });
     renderTroubleshootingStep();
     addHistory(`Started help for “${problemLabel(problem)}”.`);
@@ -828,8 +919,10 @@ export function startApp(root: HTMLElement): void {
       await refreshPermissions();
       if (generation !== checkGeneration || requestId !== deviceRequestIds[kind]) return false;
       setTest(kind, { status: "passed" });
-      addHistory(`${kind === "camera" ? "Camera" : "Microphone"} check passed.`);
       await refreshDeviceLists(generation);
+      if (generation !== checkGeneration || requestId !== deviceRequestIds[kind]) return false;
+      recordWorkingDevice(kind, nextStream);
+      addHistory(`${kind === "camera" ? "Camera" : "Microphone"} check passed (${lastWorkingDevice[kind]?.label ?? selectedDeviceLabel(kind)}).`);
       return true;
     } catch (error) {
       if (generation !== checkGeneration || requestId !== deviceRequestIds[kind]) return false;
@@ -919,8 +1012,10 @@ export function startApp(root: HTMLElement): void {
       if (generation !== checkGeneration || requestId !== deviceRequestIds[kind]) return;
       await refreshPermissions();
       setTest(kind, { status: "passed" });
-      addHistory(`Switched to a different ${kind}.`);
       await refreshDeviceLists(generation);
+      if (generation !== checkGeneration || requestId !== deviceRequestIds[kind]) return;
+      recordWorkingDevice(kind, nextStream);
+      addHistory(`Switched ${kind} to ${lastWorkingDevice[kind]?.label ?? selectedDeviceLabel(kind)}.`);
     } catch (error) {
       if (generation !== checkGeneration || requestId !== deviceRequestIds[kind]) return;
       stopStream(kind);
@@ -1100,6 +1195,7 @@ export function startApp(root: HTMLElement): void {
       `Microphones found: ${deviceNames(microphoneDevices)}`,
       `Selected camera: ${selectedDeviceLabel("camera")}`,
       `Selected microphone: ${selectedDeviceLabel("microphone")}`,
+      `Last working baseline: Camera: ${lastWorkingDevice.camera?.label ?? "None yet"}; Microphone: ${lastWorkingDevice.microphone?.label ?? "None yet"}`,
       `Checks: camera ${displayStatus[cameraTest.status]}; microphone ${displayStatus[microphoneTest.status]}; speakers ${displayStatus[speakerTest]}`,
       `Speaker response: ${speakerResponse === "heard" ? "User heard sound" : speakerResponse === "not-heard" ? "User did not hear sound" : "Not answered yet"}`,
       `Errors: ${errors.length ? errors.join("; ") : "None reported"}`,
@@ -1156,6 +1252,10 @@ export function startApp(root: HTMLElement): void {
     retestOutcomes.length = 0;
     cameraDevices = [];
     microphoneDevices = [];
+    hasEnumeratedDevices.camera = false;
+    hasEnumeratedDevices.microphone = false;
+    lastWorkingDevice.camera = null;
+    lastWorkingDevice.microphone = null;
     history = [];
     clearSessionHistory();
     troubleshootingSolved = false;
@@ -1190,10 +1290,23 @@ export function startApp(root: HTMLElement): void {
     addHistory("Checks reset. Previous device access has been stopped.");
   };
 
+  const switchToFallbackDevice = (kind: DeviceKind): void => {
+    const baseline = availableFallbackFor(kind);
+    if (!baseline) return;
+    const select = byId<HTMLSelectElement>(kind === "camera" ? "camera-select" : "microphone-select");
+    if (Array.from(select.options).some((opt) => opt.value === baseline.deviceId)) {
+      select.value = baseline.deviceId;
+      addHistory(`Switching back to previously working ${kind} (${baseline.label}).`);
+      void changeDevice(kind);
+    }
+  };
+
   byId("run-check").addEventListener("click", () => void runChecks());
   byId("reset-checks").addEventListener("click", reset);
   byId<HTMLSelectElement>("camera-select").addEventListener("change", () => void changeDevice("camera"));
   byId<HTMLSelectElement>("microphone-select").addEventListener("change", () => void changeDevice("microphone"));
+  byId("camera-fallback").addEventListener("click", () => switchToFallbackDevice("camera"));
+  byId("microphone-fallback").addEventListener("click", () => switchToFallbackDevice("microphone"));
   byId("play-sound").addEventListener("click", () => void playSpeakerTest());
   byId("heard-yes").addEventListener("click", () => confirmSpeaker(true));
   byId("heard-no").addEventListener("click", () => confirmSpeaker(false));

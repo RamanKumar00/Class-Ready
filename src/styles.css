@@ -105,6 +105,8 @@ h1 { margin-bottom: 8px; font-size: clamp(24px, 3vw, 31px); letter-spacing: -.85
 .field-label { margin-bottom: 6px; display: block; color: #475569; font-size: 10px; font-weight: 700; }
 .device-select { width: 100%; max-width: 100%; min-height: 37px; padding: 8px 29px 8px 10px; overflow: hidden; color: #1e293b; background: #fff; border: 1px solid #cbd5e1; border-radius: 7px; font-size: 11px; text-overflow: ellipsis; }
 .card-message { min-height: 30px; margin: 9px 0 0; color: #64748b; font-size: 10px; line-height: 1.45; }
+.fallback-button { width: 100%; min-height: 33px; margin: 8px 0 4px; padding: 6px 10px; font-size: 10px; }
+.fallback-button[hidden] { display: none; }
 .text-button { padding: 0; color: #2563eb; background: none; border: 0; font-size: 10px; font-weight: 600; text-align: left; }
 .text-button:hover { color: #1d4ed8; text-decoration: underline; }
 .mic-meter-wrap { height: 133px; margin: 13px 0 12px; padding: 23px 13px 12px; background: #fafaff; border: 1px solid #eeebfc; border-radius: 9px; }

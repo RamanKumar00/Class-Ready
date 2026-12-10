@@ -14,6 +14,7 @@ export interface TroubleshootingContext {
   cameraPermission: PermissionState;
   microphonePermission: PermissionState;
   error?: string;
+  fallbackDeviceLabel?: string;
 }
 
 export interface TroubleshootingStep {
@@ -22,7 +23,7 @@ export interface TroubleshootingStep {
 }
 
 export function buildTroubleshootingSteps(context: TroubleshootingContext): TroubleshootingStep[] {
-  const { problem, system, cameraPermission, microphonePermission, error = "" } = context;
+  const { problem, system, cameraPermission, microphonePermission, error = "", fallbackDeviceLabel } = context;
   const mediaProblem = problem === "camera" || problem === "black-screen" || problem === "microphone";
   const permission = problem === "microphone" ? microphonePermission : cameraPermission;
   const kind = problem === "microphone" ? "microphone" : "camera";
@@ -54,6 +55,14 @@ export function buildTroubleshootingSteps(context: TroubleshootingContext): Trou
         "This browser does not expose camera or microphone access on this page. Open your class link in the latest Chrome, Edge, Firefox, or Safari instead of an embedded in-app browser.",
     });
     return steps;
+  }
+
+  if (mediaProblem && fallbackDeviceLabel) {
+    steps.push({
+      title: `Switch back to your working ${kind} or reconnect the external one`,
+      detail:
+        `Your previously tested ${kind} (${fallbackDeviceLabel}) worked in this session, while the current selection failed. Check the external cable/Bluetooth connection, or switch back to ${fallbackDeviceLabel} in the ${kind} menu above so you can join class on time.`,
+    });
   }
 
   if (mediaProblem && permission === "denied") {

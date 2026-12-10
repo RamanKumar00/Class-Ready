@@ -111,6 +111,19 @@ describe("buildTroubleshootingSteps", () => {
     expect(steps[0].detail).toContain("prompt was closed");
     expect(steps[0].detail).toContain("Check my devices");
   });
+
+  it("suggests switching back to a previously working device when an external selection fails", () => {
+    const steps = buildTroubleshootingSteps({
+      problem: "camera",
+      system,
+      cameraPermission: "granted",
+      microphonePermission: "granted",
+      error: "NotReadableError",
+      fallbackDeviceLabel: "Integrated Webcam",
+    });
+    expect(steps[0].title).toContain("Switch back to your working camera");
+    expect(steps[0].detail).toContain("Integrated Webcam");
+  });
 });
 
 describe("describeSuspectedCause", () => {
