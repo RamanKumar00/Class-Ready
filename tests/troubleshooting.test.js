@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { buildTroubleshootingSteps, describeSuspectedCause } from "../src/troubleshooting";
-import type { SystemInfo } from "../src/system";
+import { buildTroubleshootingSteps, describeSuspectedCause } from "../src/troubleshooting.js";
 
-const system: SystemInfo = {
+const system = {
   browser: "Google Chrome",
   browserVersion: "125",
   operatingSystem: "Windows",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { detectSystem, permissionLabel } from "../src/system";
+import { detectSystem, permissionLabel } from "../src/system.js";
 
 const defaults = {
   platform: "",

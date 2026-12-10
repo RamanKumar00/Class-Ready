@@ -1,36 +1,12 @@
-import type { PermissionState, SystemInfo } from "./system";
-
-export type Problem =
-  | "camera"
-  | "black-screen"
-  | "microphone"
-  | "speaker"
-  | "permission"
-  | "connection";
-
-export interface TroubleshootingContext {
-  problem: Problem;
-  system: SystemInfo;
-  cameraPermission: PermissionState;
-  microphonePermission: PermissionState;
-  error?: string;
-  fallbackDeviceLabel?: string;
-}
-
-export interface TroubleshootingStep {
-  title: string;
-  detail: string;
-}
-
-export function buildTroubleshootingSteps(context: TroubleshootingContext): TroubleshootingStep[] {
+export function buildTroubleshootingSteps(context) {
   const { problem, system, cameraPermission, microphonePermission, error = "", fallbackDeviceLabel } = context;
   const mediaProblem = problem === "camera" || problem === "black-screen" || problem === "microphone";
   const permission = problem === "microphone" ? microphonePermission : cameraPermission;
   const kind = problem === "microphone" ? "microphone" : "camera";
-  const steps: TroubleshootingStep[] = [];
+  const steps = [];
   let addedOsStep = false;
 
-  const pushOsStep = (): void => {
+  const pushOsStep = () => {
     if (addedOsStep) return;
     addedOsStep = true;
     steps.push({
@@ -76,7 +52,7 @@ export function buildTroubleshootingSteps(context: TroubleshootingContext): Trou
       steps.push({
         title: `Allow ${kind} in Firefox`,
         detail:
-          `In Firefox, select the permissions icon beside the address bar. Remove the blocked permission or choose Allow, then reload this page.`,
+          "In Firefox, select the permissions icon beside the address bar. Remove the blocked permission or choose Allow, then reload this page.",
       });
     } else if (system.browser === "Microsoft Edge") {
       steps.push({
@@ -201,12 +177,7 @@ export function buildTroubleshootingSteps(context: TroubleshootingContext): Trou
   return steps;
 }
 
-export function describeSuspectedCause(
-  kind: "camera" | "microphone",
-  error: string | undefined,
-  permission: PermissionState,
-  system: SystemInfo,
-): string {
+export function describeSuspectedCause(kind, error, permission, system) {
   if (!system.secureContext) return `Insecure context (HTTPS required for ${kind} access)`;
   if (!system.mediaDevicesAvailable || error === "NotSupportedError") {
     return `Browser does not support MediaDevices API for ${kind}`;
@@ -230,7 +201,7 @@ export function describeSuspectedCause(
   return `Unexpected ${kind} failure (${error})`;
 }
 
-function osPermissionInstructions(operatingSystem: string, device: string): string {
+function osPermissionInstructions(operatingSystem, device) {
   const settingName = device === "camera and microphone" ? "Camera and Microphone" : device === "microphone" ? "Microphone" : "Camera";
   if (operatingSystem === "macOS") {
     return `Open System Settings > Privacy & Security > ${settingName} and allow your browser. Quit and reopen the browser, then try again.`;

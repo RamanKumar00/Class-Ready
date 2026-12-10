@@ -4,32 +4,11 @@ import {
   permissionLabel,
   readPermission,
   watchPermission,
-  type PermissionKind,
-  type PermissionState,
-  type SystemInfo,
-} from "./system";
-import {
-  buildTroubleshootingSteps,
-  describeSuspectedCause,
-  type Problem,
-  type TroubleshootingStep,
-} from "./troubleshooting";
+} from "./system.js";
+import { buildTroubleshootingSteps, describeSuspectedCause } from "./troubleshooting.js";
 
-type TestStatus = "not-tested" | "checking" | "passed" | "failed";
-type DeviceKind = "camera" | "microphone";
-
-interface DeviceTest {
-  status: TestStatus;
-  error?: string;
-}
-
-interface HistoryEntry {
-  time: string;
-  message: string;
-}
-
-const initialTest = (): DeviceTest => ({ status: "not-tested" });
-const displayStatus: Record<TestStatus, string> = {
+const initialTest = () => ({ status: "not-tested" });
+const displayStatus = {
   "not-tested": "Not tested",
   checking: "Checking…",
   passed: "Working",
@@ -200,7 +179,7 @@ const markup = `
       <textarea class="diagnostics-fallback" id="diagnostics-fallback" aria-label="Diagnostics text to copy manually" readonly hidden></textarea>
     </section>
 
-    <aside class="privacy-note">        <span aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><rect x="4" y="8" width="12" height="9" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M7 8V5.8a3 3 0 0 1 6 0V8" stroke="currentColor" stroke-width="1.6"/></svg></span><p><strong>Your privacy matters.</strong> Camera and microphone access starts only when you choose the device check. Audio and video are processed locally, never recorded, uploaded or stored by ClassReady.</p></aside>
+    <aside class="privacy-note"><span aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><rect x="4" y="8" width="12" height="9" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M7 8V5.8a3 3 0 0 1 6 0V8" stroke="currentColor" stroke-width="1.6"/></svg></span><p><strong>Your privacy matters.</strong> Camera and microphone access starts only when you choose the device check. Audio and video are processed locally, never recorded, uploaded or stored by ClassReady.</p></aside>
   </main>
   <footer class="site-footer"><span>ClassReady <span class="footer-divider">·</span> A quick check before class</span><span>Need help? Share your diagnostics with your tutor or support team.</span></footer>
 `;
@@ -208,19 +187,19 @@ const markup = `
 const SESSION_HISTORY_KEY = "classready.session.history.v1";
 const MAX_HISTORY_ENTRIES = 50;
 
-function loadSessionHistory(): HistoryEntry[] {
+function loadSessionHistory() {
   try {
     const raw = window.sessionStorage?.getItem(SESSION_HISTORY_KEY);
     if (!raw) return [];
-    const parsed: unknown = JSON.parse(raw);
+    const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
     return parsed
       .filter(
-        (item): item is HistoryEntry =>
+        (item) =>
           typeof item === "object" &&
           item !== null &&
-          typeof (item as HistoryEntry).time === "string" &&
-          typeof (item as HistoryEntry).message === "string",
+          typeof item.time === "string" &&
+          typeof item.message === "string",
       )
       .slice(0, MAX_HISTORY_ENTRIES);
   } catch {
@@ -228,7 +207,7 @@ function loadSessionHistory(): HistoryEntry[] {
   }
 }
 
-function saveSessionHistory(entries: HistoryEntry[]): void {
+function saveSessionHistory(entries) {
   try {
     window.sessionStorage?.setItem(
       SESSION_HISTORY_KEY,
@@ -239,7 +218,7 @@ function saveSessionHistory(entries: HistoryEntry[]): void {
   }
 }
 
-function clearSessionHistory(): void {
+function clearSessionHistory() {
   try {
     window.sessionStorage?.removeItem(SESSION_HISTORY_KEY);
   } catch {
@@ -247,10 +226,10 @@ function clearSessionHistory(): void {
   }
 }
 
-export function startApp(root: HTMLElement): void {
+export function startApp(root) {
   root.innerHTML = markup;
 
-  let system: SystemInfo = {
+  let system = {
     browser: "Checking…",
     browserVersion: "",
     operatingSystem: "Checking…",
@@ -258,56 +237,53 @@ export function startApp(root: HTMLElement): void {
     secureContext: window.isSecureContext,
     mediaDevicesAvailable: Boolean(navigator.mediaDevices?.getUserMedia),
   };
-  let cameraPermission: PermissionState = "unsupported";
-  let microphonePermission: PermissionState = "unsupported";
+  let cameraPermission = "unsupported";
+  let microphonePermission = "unsupported";
   let cameraTest = initialTest();
   let microphoneTest = initialTest();
-  let speakerTest: TestStatus = "not-tested";
-  let speakerError: string | undefined;
-  let speakerResponse: "heard" | "not-heard" | undefined;
+  let speakerTest = "not-tested";
+  let speakerError;
+  let speakerResponse;
   let speakerPending = false;
-  let microphoneMeterError: string | undefined;
+  let microphoneMeterError;
   let microphoneSignalDetected = false;
   let checkGeneration = 0;
-  const deviceRequestIds: Record<DeviceKind, number> = { camera: 0, microphone: 0 };
-  const inFlightRequests: Record<DeviceKind, number> = { camera: 0, microphone: 0 };
-  const promptTimers: Record<DeviceKind, number> = { camera: 0, microphone: 0 };
-  let cameraStream: MediaStream | null = null;
-  let microphoneStream: MediaStream | null = null;
-  let trackCleanups: Record<DeviceKind, () => void> = { camera: () => {}, microphone: () => {} };
-  let audioContext: AudioContext | null = null;
-  let audioSourceNode: MediaStreamAudioSourceNode | null = null;
-  let analyserNode: AnalyserNode | null = null;
-  let resumeClickCleanup: (() => void) | null = null;
+  const deviceRequestIds = { camera: 0, microphone: 0 };
+  const inFlightRequests = { camera: 0, microphone: 0 };
+  const promptTimers = { camera: 0, microphone: 0 };
+  let cameraStream = null;
+  let microphoneStream = null;
+  const trackCleanups = { camera: () => {}, microphone: () => {} };
+  let audioContext = null;
+  let audioSourceNode = null;
+  let analyserNode = null;
+  let resumeClickCleanup = null;
   let animationFrame = 0;
   let silentMicTimer = 0;
-  let speakerAudioContext: AudioContext | null = null;
+  let speakerAudioContext = null;
   let speakerTimer = 0;
-  let cameraDevices: MediaDeviceInfo[] = [];
-  let microphoneDevices: MediaDeviceInfo[] = [];
-  const hasEnumeratedDevices: Record<DeviceKind, boolean> = { camera: false, microphone: false };
-  const lastWorkingDevice: Record<DeviceKind, { deviceId: string; label: string } | null> = {
-    camera: null,
-    microphone: null,
-  };
-  let history: HistoryEntry[] = loadSessionHistory();
-  const retestOutcomes: string[] = [];
+  let cameraDevices = [];
+  let microphoneDevices = [];
+  const hasEnumeratedDevices = { camera: false, microphone: false };
+  const lastWorkingDevice = { camera: null, microphone: null };
+  let history = loadSessionHistory();
+  const retestOutcomes = [];
   let hadFailure = { camera: false, microphone: false, speaker: false };
   let troubleshootingSolved = false;
-  let troubleshootingSteps: TroubleshootingStep[] = [];
+  let troubleshootingSteps = [];
   let stepIndex = 0;
-  let permissionCleanups: Array<() => void> = [];
-  let deviceChangeCleanup: (() => void) | null = null;
+  let permissionCleanups = [];
+  let deviceChangeCleanup = null;
 
-  const byId = <T extends HTMLElement>(id: string): T => {
-    const element = root.querySelector<T>(`#${id}`);
+  const byId = (id) => {
+    const element = root.querySelector(`#${id}`);
     if (!element) throw new Error(`Missing interface element: ${id}`);
     return element;
   };
-  const setText = (id: string, value: string): void => {
+  const setText = (id, value) => {
     byId(id).textContent = value;
   };
-  const addHistory = (message: string): void => {
+  const addHistory = (message) => {
     history.unshift({
       time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       message,
@@ -316,9 +292,9 @@ export function startApp(root: HTMLElement): void {
     saveSessionHistory(history);
     renderHistory();
   };
-  const renderHistory = (): void => {
+  const renderHistory = () => {
     setText("history-count", String(history.length));
-    const list = byId<HTMLUListElement>("history-list");
+    const list = byId("history-list");
     list.replaceChildren();
     if (history.length === 0) {
       const empty = document.createElement("li");
@@ -337,12 +313,12 @@ export function startApp(root: HTMLElement): void {
       list.append(item);
     }
   };
-  const setCardStatus = (id: string, status: TestStatus): void => {
+  const setCardStatus = (id, status) => {
     const pill = byId(id);
     pill.textContent = displayStatus[status];
     pill.className = `status-pill status-${status}`;
   };
-  const updateReadiness = (): void => {
+  const updateReadiness = () => {
     const statuses = [cameraTest.status, microphoneTest.status, speakerTest];
     const ready = system.secureContext && statuses.every((status) => status === "passed");
     const hasFailure = !system.secureContext || statuses.includes("failed");
@@ -367,7 +343,7 @@ export function startApp(root: HTMLElement): void {
       if (statuses.includes("checking")) dot.classList.add("dot-checking");
     }
   };
-  const renderSystemInfo = (): void => {
+  const renderSystemInfo = () => {
     setText("browser-info", system.browserVersion ? `${system.browser} ${system.browserVersion}` : system.browser);
     setText(
       "os-info",
@@ -381,26 +357,25 @@ export function startApp(root: HTMLElement): void {
     byId("api-info").className = system.mediaDevicesAvailable ? "system-good" : "system-bad";
     updateReadiness();
   };
-  const renderPermissions = (): void => {
+  const renderPermissions = () => {
     setText("camera-permission", permissionLabel(cameraPermission));
     setText("microphone-permission", permissionLabel(microphonePermission));
   };
-  const refreshPermissions = async (): Promise<void> => {
+  const refreshPermissions = async () => {
     [cameraPermission, microphonePermission] = await Promise.all([
       readPermission("camera"),
       readPermission("microphone"),
     ]);
     renderPermissions();
   };
-  const errorName = (error: unknown): string => {
+  const errorName = (error) => {
     if (error instanceof DOMException) return error.name;
     if (error instanceof Error) return error.name || "Error";
     return "UnknownError";
   };
-  const permissionFor = (kind: DeviceKind): PermissionState =>
-    kind === "camera" ? cameraPermission : microphonePermission;
+  const permissionFor = (kind) => (kind === "camera" ? cameraPermission : microphonePermission);
 
-  const errorMessage = (kind: DeviceKind, name: string): string => {
+  const errorMessage = (kind, name) => {
     if (!system.secureContext) {
       return "This page is not secure. Open the class link over HTTPS to use your devices.";
     }
@@ -431,23 +406,20 @@ export function startApp(root: HTMLElement): void {
     }
     return `The ${kind} could not be started (${name}). Try another device or ask support for help.`;
   };
-  const selectedDeviceId = (kind: DeviceKind): string => {
-    const select = byId<HTMLSelectElement>(kind === "camera" ? "camera-select" : "microphone-select");
-    return select.value;
-  };
-  const selectedDeviceLabel = (kind: DeviceKind): string => {
-    const select = byId<HTMLSelectElement>(kind === "camera" ? "camera-select" : "microphone-select");
+  const selectedDeviceId = (kind) => byId(kind === "camera" ? "camera-select" : "microphone-select").value;
+  const selectedDeviceLabel = (kind) => {
+    const select = byId(kind === "camera" ? "camera-select" : "microphone-select");
     const option = select.selectedOptions[0];
     if (!option || !option.value) return "Default / none selected";
     return option.textContent?.trim() || "Selected device";
   };
-  const constraintsFor = (kind: DeviceKind): MediaStreamConstraints => {
+  const constraintsFor = (kind) => {
     const deviceId = selectedDeviceId(kind);
     return kind === "camera"
       ? { video: deviceId ? { deviceId: { exact: deviceId } } : true, audio: false }
       : { video: false, audio: deviceId ? { deviceId: { exact: deviceId } } : true };
   };
-  const stopStream = (kind: DeviceKind): void => {
+  const stopStream = (kind) => {
     trackCleanups[kind]();
     trackCleanups[kind] = () => {};
     if (kind === "camera") {
@@ -458,13 +430,13 @@ export function startApp(root: HTMLElement): void {
       microphoneStream = null;
     }
   };
-  const clearPromptTimer = (kind: DeviceKind): void => {
+  const clearPromptTimer = (kind) => {
     if (promptTimers[kind]) {
       window.clearTimeout(promptTimers[kind]);
       promptTimers[kind] = 0;
     }
   };
-  const stopMicrophoneMeter = (): void => {
+  const stopMicrophoneMeter = () => {
     if (animationFrame) window.cancelAnimationFrame(animationFrame);
     animationFrame = 0;
     if (silentMicTimer) window.clearTimeout(silentMicTimer);
@@ -488,14 +460,14 @@ export function startApp(root: HTMLElement): void {
     byId("mic-meter").setAttribute("aria-valuenow", "0");
     setText("meter-label", "Waiting for check");
   };
-  const resumeWithTimeout = async (context: AudioContext, timeoutMs = 400): Promise<void> => {
+  const resumeWithTimeout = async (context, timeoutMs = 400) => {
     if (context.state !== "suspended") return;
     await Promise.race([
       context.resume().catch(() => undefined),
-      new Promise<void>((resolve) => window.setTimeout(resolve, timeoutMs)),
+      new Promise((resolve) => window.setTimeout(resolve, timeoutMs)),
     ]);
   };
-  const startMicrophoneMeter = async (stream: MediaStream, generation: number, requestId: number): Promise<void> => {
+  const startMicrophoneMeter = async (stream, generation, requestId) => {
     stopMicrophoneMeter();
     const AudioContextConstructor = getAudioContextConstructor();
     if (!AudioContextConstructor) {
@@ -522,13 +494,16 @@ export function startApp(root: HTMLElement): void {
       if (audioContext.state === "suspended") {
         setText("meter-label", "Meter paused — click here to resume");
         const meterWrap = byId("mic-meter").parentElement;
-        const resumeHandler = (): void => {
+        const resumeHandler = () => {
           if (!audioContext || audioContext.state === "closed") return;
-          void audioContext.resume().then(() => {
-            if (audioContext?.state === "running") {
-              setText("meter-label", "Listening…");
-            }
-          }).catch(() => undefined);
+          void audioContext
+            .resume()
+            .then(() => {
+              if (audioContext?.state === "running") {
+                setText("meter-label", "Listening…");
+              }
+            })
+            .catch(() => undefined);
         };
         if (meterWrap) {
           meterWrap.addEventListener("click", resumeHandler, { once: true });
@@ -548,7 +523,7 @@ export function startApp(root: HTMLElement): void {
         }
       }, 4000);
 
-      const paint = (): void => {
+      const paint = () => {
         if (!analyserNode || !audioContext || generation !== checkGeneration || requestId !== deviceRequestIds.microphone) {
           return;
         }
@@ -586,14 +561,14 @@ export function startApp(root: HTMLElement): void {
       addHistory(`Microphone opened, but its level meter could not start (${name}).`);
     }
   };
-  const updatePreview = (): void => {
-    const video = byId<HTMLVideoElement>("camera-preview");
+  const updatePreview = () => {
+    const video = byId("camera-preview");
     const stream = cameraStream;
     if (!stream) video.pause();
     video.srcObject = stream;
     byId("camera-placeholder").classList.toggle("is-hidden", Boolean(stream));
     if (stream) {
-      void video.play().catch((error: unknown) => {
+      void video.play().catch((error) => {
         if (cameraStream !== stream) return;
         const name = errorName(error);
         setTest("camera", { status: "failed", error: name });
@@ -602,7 +577,7 @@ export function startApp(root: HTMLElement): void {
       });
     }
   };
-  const availableFallbackFor = (kind: DeviceKind): { deviceId: string; label: string } | null => {
+  const availableFallbackFor = (kind) => {
     const baseline = lastWorkingDevice[kind];
     if (!baseline) return null;
     const devices = kind === "camera" ? cameraDevices : microphoneDevices;
@@ -618,8 +593,8 @@ export function startApp(root: HTMLElement): void {
     if (status === "failed" || isSilentOtherMic) return baseline;
     return null;
   };
-  const updateFallbackButton = (kind: DeviceKind): void => {
-    const button = byId<HTMLButtonElement>(`${kind}-fallback`);
+  const updateFallbackButton = (kind) => {
+    const button = byId(`${kind}-fallback`);
     const fallback = availableFallbackFor(kind);
     if (!fallback) {
       button.hidden = true;
@@ -629,7 +604,7 @@ export function startApp(root: HTMLElement): void {
     button.textContent = `Switch back to working ${kind}: ${fallback.label}`;
     button.hidden = false;
   };
-  const recordWorkingDevice = (kind: DeviceKind, stream: MediaStream): void => {
+  const recordWorkingDevice = (kind, stream) => {
     const track = kind === "camera" ? stream.getVideoTracks()[0] : stream.getAudioTracks()[0];
     const devices = kind === "camera" ? cameraDevices : microphoneDevices;
     const trackDeviceId = track?.getSettings?.().deviceId || "";
@@ -642,24 +617,19 @@ export function startApp(root: HTMLElement): void {
     }
     updateFallbackButton(kind);
   };
-  const syncDeviceChanges = (
-    kind: DeviceKind,
-    previousDevices: MediaDeviceInfo[],
-    nextDevices: MediaDeviceInfo[],
-  ): void => {
+  const syncDeviceChanges = (kind, previousDevices, nextDevices) => {
     const prevIds = new Set(previousDevices.map((device) => device.deviceId).filter(Boolean));
     const nextIds = new Set(nextDevices.map((device) => device.deviceId).filter(Boolean));
     if (hasEnumeratedDevices[kind]) {
       const added = nextDevices.filter((device) => device.deviceId && !prevIds.has(device.deviceId));
       if (added.length > 0) {
-        const addedNames = added.map((device, idx) => device.label || `${kind === "camera" ? "Camera" : "Microphone"} ${idx + 1}`).join(", ");
+        const addedNames = added
+          .map((device, idx) => device.label || `${kind === "camera" ? "Camera" : "Microphone"} ${idx + 1}`)
+          .join(", ");
         addHistory(`New ${kind} detected (${addedNames}). Select it in the ${kind} menu to test it.`);
         const status = kind === "camera" ? cameraTest.status : microphoneTest.status;
         if (status === "passed") {
-          setText(
-            `${kind}-message`,
-            `New ${kind} detected (${addedNames}). Choose it from the menu above to test it.`,
-          );
+          setText(`${kind}-message`, `New ${kind} detected (${addedNames}). Choose it from the menu above to test it.`);
         }
       }
       const baseline = lastWorkingDevice[kind];
@@ -672,7 +642,7 @@ export function startApp(root: HTMLElement): void {
     }
     updateFallbackButton(kind);
   };
-  const refreshDeviceLists = async (generation: number): Promise<void> => {
+  const refreshDeviceLists = async (generation) => {
     if (!navigator.mediaDevices?.enumerateDevices) return;
     try {
       const devices = await navigator.mediaDevices.enumerateDevices();
@@ -692,8 +662,8 @@ export function startApp(root: HTMLElement): void {
       setText("copy-feedback", `The browser could not list devices (${name}).`);
     }
   };
-  const populateDeviceSelect = (kind: DeviceKind, devices: MediaDeviceInfo[]): void => {
-    const select = byId<HTMLSelectElement>(kind === "camera" ? "camera-select" : "microphone-select");
+  const populateDeviceSelect = (kind, devices) => {
+    const select = byId(kind === "camera" ? "camera-select" : "microphone-select");
     const previous = select.value;
     select.replaceChildren();
     if (devices.length === 0) {
@@ -713,7 +683,7 @@ export function startApp(root: HTMLElement): void {
     if (previous && devices.some((device) => device.deviceId === previous)) select.value = previous;
     select.disabled = false;
   };
-  const setTest = (kind: DeviceKind, test: DeviceTest): void => {
+  const setTest = (kind, test) => {
     if (test.status === "failed") hadFailure[kind] = true;
     else if (test.status === "passed" && hadFailure[kind]) {
       retestOutcomes.push(`${kind === "camera" ? "Camera" : "Microphone"} retest passed`);
@@ -722,7 +692,7 @@ export function startApp(root: HTMLElement): void {
     if (kind === "camera") cameraTest = test;
     else microphoneTest = test;
     setCardStatus(kind === "camera" ? "camera-status" : "microphone-status", test.status);
-    let message: string;
+    let message;
     const fallback = availableFallbackFor(kind);
     if (test.error) {
       message = errorMessage(kind, test.error);
@@ -746,19 +716,14 @@ export function startApp(root: HTMLElement): void {
     updateFallbackButton(kind);
     updateReadiness();
   };
-  const attachTrackListeners = (
-    kind: DeviceKind,
-    stream: MediaStream,
-    generation: number,
-    requestId: number,
-  ): void => {
+  const attachTrackListeners = (kind, stream, generation, requestId) => {
     trackCleanups[kind]();
     const track = kind === "camera" ? stream.getVideoTracks()[0] : stream.getAudioTracks()[0];
     if (!track) {
       trackCleanups[kind] = () => {};
       return;
     }
-    const onEnded = (): void => {
+    const onEnded = () => {
       const activeStream = kind === "camera" ? cameraStream : microphoneStream;
       if (activeStream !== stream || generation !== checkGeneration || requestId !== deviceRequestIds[kind]) return;
       stopStream(kind);
@@ -773,7 +738,7 @@ export function startApp(root: HTMLElement): void {
         beginTroubleshooting(kind);
       });
     };
-    const onMute = (): void => {
+    const onMute = () => {
       const activeStream = kind === "camera" ? cameraStream : microphoneStream;
       if (activeStream !== stream) return;
       if (kind === "camera") {
@@ -788,7 +753,7 @@ export function startApp(root: HTMLElement): void {
         );
       }
     };
-    const onUnmute = (): void => {
+    const onUnmute = () => {
       const activeStream = kind === "camera" ? cameraStream : microphoneStream;
       if (activeStream !== stream) return;
       if (kind === "camera" && cameraTest.status === "passed") {
@@ -807,13 +772,13 @@ export function startApp(root: HTMLElement): void {
       track.removeEventListener("unmute", onUnmute);
     };
   };
-  const beginTroubleshooting = (problem: Problem): void => {
+  const beginTroubleshooting = (problem) => {
     troubleshootingSolved = false;
     stepIndex = 0;
-    byId<HTMLSelectElement>("problem-select").value = problem;
+    byId("problem-select").value = problem;
     const latestError =
       problem === "microphone" ? microphoneTest.error : problem === "speaker" ? speakerError : cameraTest.error ?? microphoneTest.error;
-    const targetKind: DeviceKind | null =
+    const targetKind =
       problem === "microphone" ? "microphone" : problem === "camera" || problem === "black-screen" ? "camera" : null;
     const fallbackDeviceLabel = targetKind ? availableFallbackFor(targetKind)?.label : undefined;
     troubleshootingSteps = buildTroubleshootingSteps({
@@ -827,7 +792,7 @@ export function startApp(root: HTMLElement): void {
     renderTroubleshootingStep();
     addHistory(`Started help for “${problemLabel(problem)}”.`);
   };
-  const renderTroubleshootingStep = (): void => {
+  const renderTroubleshootingStep = () => {
     const step = troubleshootingSteps[stepIndex];
     const actions = byId("step-actions");
     const complete = byId("trouble-complete");
@@ -853,7 +818,7 @@ export function startApp(root: HTMLElement): void {
     setText("step-title", step.title);
     setText("step-detail", step.detail);
   };
-  const recordStep = (worked: boolean): void => {
+  const recordStep = (worked) => {
     const step = troubleshootingSteps[stepIndex];
     if (!step) return;
     addHistory(`${worked ? "Worked" : "Did not work"}: ${step.title}`);
@@ -865,13 +830,10 @@ export function startApp(root: HTMLElement): void {
     }
     renderTroubleshootingStep();
   };
-  const runDeviceTest = async (kind: DeviceKind, generation: number): Promise<boolean> => {
+  const runDeviceTest = async (kind, generation) => {
     if (inFlightRequests[kind] > 0) {
       setTest(kind, { status: "checking" });
-      setText(
-        `${kind}-message`,
-        "Waiting for your response to the open browser permission prompt…",
-      );
+      setText(`${kind}-message`, "Waiting for your response to the open browser permission prompt…");
       return false;
     }
     const requestId = ++deviceRequestIds[kind];
@@ -937,9 +899,9 @@ export function startApp(root: HTMLElement): void {
       inFlightRequests[kind] = Math.max(0, inFlightRequests[kind] - 1);
     }
   };
-  const runChecks = async (): Promise<void> => {
+  const runChecks = async () => {
     const generation = ++checkGeneration;
-    const button = byId<HTMLButtonElement>("run-check");
+    const button = byId("run-check");
     button.disabled = true;
     button.textContent = "Checking devices…";
     stopStream("camera");
@@ -962,8 +924,7 @@ export function startApp(root: HTMLElement): void {
       const cameraFailed = !cameraOk && cameraTest.status === "failed";
       const micFailed = !micOk && microphoneTest.status === "failed";
       if (cameraFailed && micFailed) {
-        const permErr = (err?: string): boolean =>
-          Boolean(err && /(NotAllowedError|PermissionDeniedError|SecurityError)/i.test(err));
+        const permErr = (err) => Boolean(err && /(NotAllowedError|PermissionDeniedError|SecurityError)/i.test(err));
         if (system.secureContext && permErr(cameraTest.error) && permErr(microphoneTest.error)) {
           beginTroubleshooting("permission");
         } else {
@@ -984,12 +945,12 @@ export function startApp(root: HTMLElement): void {
       }
     }
   };
-  const changeDevice = async (kind: DeviceKind): Promise<void> => {
+  const changeDevice = async (kind) => {
     const generation = checkGeneration;
     if (!system.secureContext || !navigator.mediaDevices?.getUserMedia) return;
     if (inFlightRequests[kind] > 0) return;
     const requestId = ++deviceRequestIds[kind];
-    const select = byId<HTMLSelectElement>(kind === "camera" ? "camera-select" : "microphone-select");
+    const select = byId(kind === "camera" ? "camera-select" : "microphone-select");
     select.disabled = true;
     setTest(kind, { status: "checking" });
     inFlightRequests[kind] += 1;
@@ -1035,7 +996,7 @@ export function startApp(root: HTMLElement): void {
       }
     }
   };
-  const stopSpeakerResources = (): void => {
+  const stopSpeakerResources = () => {
     if (speakerTimer) {
       window.clearTimeout(speakerTimer);
       speakerTimer = 0;
@@ -1045,8 +1006,8 @@ export function startApp(root: HTMLElement): void {
     }
     speakerAudioContext = null;
   };
-  const playSpeakerTest = async (): Promise<void> => {
-    const button = byId<HTMLButtonElement>("play-sound");
+  const playSpeakerTest = async () => {
+    const button = byId("play-sound");
     const generation = checkGeneration;
     button.disabled = true;
     speakerPending = false;
@@ -1076,7 +1037,7 @@ export function startApp(root: HTMLElement): void {
       gain.connect(context.destination);
       oscillator.start();
       oscillator.stop(context.currentTime + 0.46);
-      await new Promise<void>((resolve) => {
+      await new Promise((resolve) => {
         speakerTimer = window.setTimeout(() => {
           speakerTimer = 0;
           resolve();
@@ -1106,7 +1067,7 @@ export function startApp(root: HTMLElement): void {
       if (generation === checkGeneration) button.disabled = false;
     }
   };
-  const confirmSpeaker = (heard: boolean): void => {
+  const confirmSpeaker = (heard) => {
     if (!speakerPending) return;
     speakerPending = false;
     speakerResponse = heard ? "heard" : "not-heard";
@@ -1129,8 +1090,8 @@ export function startApp(root: HTMLElement): void {
     updateReadiness();
     if (!heard) beginTroubleshooting("speaker");
   };
-  const problemLabel = (problem: Problem): string => {
-    const labels: Record<Problem, string> = {
+  const problemLabel = (problem) => {
+    const labels = {
       camera: "camera issue",
       "black-screen": "black camera screen",
       microphone: "microphone issue",
@@ -1140,8 +1101,8 @@ export function startApp(root: HTMLElement): void {
     };
     return labels[problem];
   };
-  const diagnosticsReport = (): string => {
-    const deviceNames = (devices: MediaDeviceInfo[]): string =>
+  const diagnosticsReport = () => {
+    const deviceNames = (devices) =>
       devices.length
         ? devices.map((device, index) => device.label || `Device ${index + 1}`).join(", ")
         : "No devices listed (may require permission)";
@@ -1206,7 +1167,7 @@ export function startApp(root: HTMLElement): void {
       `Generated: ${new Date().toLocaleString()}`,
     ].join("\n");
   };
-  const copyDiagnostics = async (): Promise<void> => {
+  const copyDiagnostics = async () => {
     const report = diagnosticsReport();
     const feedback = byId("copy-feedback");
     try {
@@ -1216,10 +1177,10 @@ export function startApp(root: HTMLElement): void {
       await navigator.clipboard.writeText(report);
       feedback.classList.remove("is-error");
       feedback.textContent = "Diagnostics copied. Paste them into a message to your support team.";
-      byId<HTMLTextAreaElement>("diagnostics-fallback").hidden = true;
+      byId("diagnostics-fallback").hidden = true;
       byId("diagnostics-panel").classList.remove("has-fallback");
     } catch (error) {
-      const fallback = byId<HTMLTextAreaElement>("diagnostics-fallback");
+      const fallback = byId("diagnostics-fallback");
       fallback.value = report;
       fallback.hidden = false;
       byId("diagnostics-panel").classList.add("has-fallback");
@@ -1229,7 +1190,7 @@ export function startApp(root: HTMLElement): void {
       feedback.textContent = `${error instanceof Error ? error.message : "Could not copy diagnostics."} The summary is shown below so you can copy it manually.`;
     }
   };
-  const cleanupAllMedia = (): void => {
+  const cleanupAllMedia = () => {
     checkGeneration += 1;
     clearPromptTimer("camera");
     clearPromptTimer("microphone");
@@ -1238,7 +1199,7 @@ export function startApp(root: HTMLElement): void {
     stopMicrophoneMeter();
     stopSpeakerResources();
   };
-  const reset = (): void => {
+  const reset = () => {
     cleanupAllMedia();
     updatePreview();
     cameraTest = initialTest();
@@ -1263,14 +1224,14 @@ export function startApp(root: HTMLElement): void {
     stepIndex = 0;
     byId("camera-select").innerHTML = '<option value="">Run the check to find cameras</option>';
     byId("microphone-select").innerHTML = '<option value="">Run the check to find microphones</option>';
-    byId<HTMLSelectElement>("camera-select").disabled = true;
-    byId<HTMLSelectElement>("microphone-select").disabled = true;
+    byId("camera-select").disabled = true;
+    byId("microphone-select").disabled = true;
     setCardStatus("speaker-status", speakerTest);
     setTest("camera", cameraTest);
     setTest("microphone", microphoneTest);
     byId("speaker-question").hidden = true;
-    byId<HTMLButtonElement>("play-sound").disabled = false;
-    const runButton = byId<HTMLButtonElement>("run-check");
+    byId("play-sound").disabled = false;
+    const runButton = byId("run-check");
     runButton.disabled = false;
     runButton.innerHTML =
       '<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3.5 10.5 8 15l8.5-10" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Check my devices';
@@ -1280,7 +1241,7 @@ export function startApp(root: HTMLElement): void {
     setText("step-detail", "Select a problem above to get help.");
     byId("step-actions").hidden = true;
     byId("trouble-complete").hidden = true;
-    byId<HTMLTextAreaElement>("diagnostics-fallback").hidden = true;
+    byId("diagnostics-fallback").hidden = true;
     byId("diagnostics-panel").classList.remove("has-fallback");
     byId("copy-feedback").classList.remove("is-error");
     setText("copy-feedback", "");
@@ -1290,10 +1251,10 @@ export function startApp(root: HTMLElement): void {
     addHistory("Checks reset. Previous device access has been stopped.");
   };
 
-  const switchToFallbackDevice = (kind: DeviceKind): void => {
+  const switchToFallbackDevice = (kind) => {
     const baseline = availableFallbackFor(kind);
     if (!baseline) return;
-    const select = byId<HTMLSelectElement>(kind === "camera" ? "camera-select" : "microphone-select");
+    const select = byId(kind === "camera" ? "camera-select" : "microphone-select");
     if (Array.from(select.options).some((opt) => opt.value === baseline.deviceId)) {
       select.value = baseline.deviceId;
       addHistory(`Switching back to previously working ${kind} (${baseline.label}).`);
@@ -1303,20 +1264,20 @@ export function startApp(root: HTMLElement): void {
 
   byId("run-check").addEventListener("click", () => void runChecks());
   byId("reset-checks").addEventListener("click", reset);
-  byId<HTMLSelectElement>("camera-select").addEventListener("change", () => void changeDevice("camera"));
-  byId<HTMLSelectElement>("microphone-select").addEventListener("change", () => void changeDevice("microphone"));
+  byId("camera-select").addEventListener("change", () => void changeDevice("camera"));
+  byId("microphone-select").addEventListener("change", () => void changeDevice("microphone"));
   byId("camera-fallback").addEventListener("click", () => switchToFallbackDevice("camera"));
   byId("microphone-fallback").addEventListener("click", () => switchToFallbackDevice("microphone"));
   byId("play-sound").addEventListener("click", () => void playSpeakerTest());
   byId("heard-yes").addEventListener("click", () => confirmSpeaker(true));
   byId("heard-no").addEventListener("click", () => confirmSpeaker(false));
   byId("start-troubleshooting").addEventListener("click", () => {
-    const problem = byId<HTMLSelectElement>("problem-select").value as Problem;
+    const problem = byId("problem-select").value;
     beginTroubleshooting(problem);
   });
-  root.querySelectorAll<HTMLButtonElement>(".trouble-shortcut").forEach((button) => {
+  root.querySelectorAll(".trouble-shortcut").forEach((button) => {
     button.addEventListener("click", () => {
-      const problem = button.dataset.problem as Problem;
+      const problem = button.dataset.problem;
       beginTroubleshooting(problem);
       byId("trouble-step").scrollIntoView?.({ behavior: "smooth", block: "nearest" });
     });
@@ -1325,7 +1286,7 @@ export function startApp(root: HTMLElement): void {
   byId("step-no").addEventListener("click", () => recordStep(false));
   byId("copy-diagnostics").addEventListener("click", () => void copyDiagnostics());
 
-  const handlePermissionChange = (kind: DeviceKind, nextState: PermissionState): void => {
+  const handlePermissionChange = (kind, nextState) => {
     const previous = kind === "camera" ? cameraPermission : microphonePermission;
     if (previous === nextState) return;
     if (kind === "camera") cameraPermission = nextState;
@@ -1347,14 +1308,14 @@ export function startApp(root: HTMLElement): void {
   };
 
   if (navigator.mediaDevices?.addEventListener) {
-    const onDeviceChange = (): void => {
+    const onDeviceChange = () => {
       void refreshDeviceLists(checkGeneration);
     };
     navigator.mediaDevices.addEventListener("devicechange", onDeviceChange);
     deviceChangeCleanup = () => navigator.mediaDevices?.removeEventListener("devicechange", onDeviceChange);
   }
 
-  const onPageHide = (): void => {
+  const onPageHide = () => {
     cleanupAllMedia();
     permissionCleanups.forEach((cleanup) => cleanup());
     permissionCleanups = [];

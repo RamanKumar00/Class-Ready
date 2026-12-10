@@ -1,49 +1,18 @@
-export type PermissionState = "granted" | "denied" | "prompt" | "unsupported";
-export type PermissionKind = "camera" | "microphone";
-
-export interface SystemInfo {
-  browser: string;
-  browserVersion: string;
-  operatingSystem: string;
-  operatingSystemVersion: string;
-  secureContext: boolean;
-  mediaDevicesAvailable: boolean;
-}
-
-interface UserAgentDataLike {
-  brands: Array<{ brand: string; version: string }>;
-  platform: string;
-  getHighEntropyValues?: (
-    hints: string[],
-  ) => Promise<{ platformVersion?: string; fullVersionList?: Array<{ brand: string; version: string }> }>;
-}
-
-interface DetectionInput {
-  userAgent: string;
-  platform: string;
-  brands?: Array<{ brand: string; version: string }>;
-  secureContext: boolean;
-  mediaDevicesAvailable: boolean;
-}
-
-const windowsVersions: Record<string, string> = {
+const windowsVersions = {
   "6.1": "7",
   "6.2": "8",
   "6.3": "8.1",
   "10.0": "10 or 11",
 };
 
-function detectBrowser(
-  userAgent: string,
-  brands: Array<{ brand: string; version: string }> = [],
-): { name: string; version: string } {
+function detectBrowser(userAgent, brands = []) {
   const edgeBrand = brands.find((item) => item.brand.includes("Microsoft Edge"));
   const chromeBrand = brands.find((item) => item.brand.includes("Google Chrome"));
   const chromiumBrand = brands.find((item) => item.brand === "Chromium");
   if (edgeBrand) return { name: "Microsoft Edge", version: edgeBrand.version };
   if (chromeBrand) return { name: "Google Chrome", version: chromeBrand.version };
 
-  const patterns: Array<[string, RegExp]> = [
+  const patterns = [
     ["Microsoft Edge", /Edg(?:e|A|iOS)?\/([\d.]+)/],
     ["Opera", /(?:OPR|Opera)\/([\d.]+)/],
     ["Mozilla Firefox", /(?:Firefox|FxiOS)\/([\d.]+)/],
@@ -58,7 +27,7 @@ function detectBrowser(
   return { name: "Other / unknown", version: "Not reported" };
 }
 
-function detectOperatingSystem(userAgent: string, platform: string): { name: string; version: string } {
+function detectOperatingSystem(userAgent, platform) {
   if (/CrOS/i.test(userAgent)) return { name: "ChromeOS", version: "Not reliably reported" };
   if (/Android/i.test(userAgent)) {
     const version = userAgent.match(/Android[\s/-]([\d.]+)/i)?.[1];
@@ -74,7 +43,7 @@ function detectOperatingSystem(userAgent: string, platform: string): { name: str
     return { name: "Windows", version };
   }
   if (/Mac OS X|Macintosh/i.test(userAgent) || /Mac/i.test(platform)) {
-    const version = userAgent.match(/Mac OS X ([\d_\.]+)/)?.[1]?.replace(/_/g, ".");
+    const version = userAgent.match(/Mac OS X ([\d_.]+)/)?.[1]?.replace(/_/g, ".");
     return { name: "macOS", version: version ?? "Not reliably reported" };
   }
   if (/Linux/i.test(userAgent) || /Linux/i.test(platform)) {
@@ -83,7 +52,7 @@ function detectOperatingSystem(userAgent: string, platform: string): { name: str
   return { name: "Unknown operating system", version: "Not reported" };
 }
 
-export function detectSystem(input: DetectionInput): SystemInfo {
+export function detectSystem(input) {
   const browser = detectBrowser(input.userAgent, input.brands);
   const operatingSystem = detectOperatingSystem(input.userAgent, input.platform);
   return {
@@ -96,8 +65,8 @@ export function detectSystem(input: DetectionInput): SystemInfo {
   };
 }
 
-export async function getSystemInfo(): Promise<SystemInfo> {
-  const uaData = (navigator as Navigator & { userAgentData?: UserAgentDataLike }).userAgentData;
+export async function getSystemInfo() {
+  const uaData = navigator.userAgentData;
   const info = detectSystem({
     userAgent: navigator.userAgent,
     platform: navigator.platform,
@@ -134,24 +103,21 @@ export async function getSystemInfo(): Promise<SystemInfo> {
   return info;
 }
 
-export async function readPermission(kind: PermissionKind): Promise<PermissionState> {
+export async function readPermission(kind) {
   if (!navigator.permissions?.query) return "unsupported";
   try {
-    const status = await navigator.permissions.query({ name: kind as PermissionName });
+    const status = await navigator.permissions.query({ name: kind });
     return status.state;
   } catch {
     return "unsupported";
   }
 }
 
-export async function watchPermission(
-  kind: PermissionKind,
-  onChange: (state: PermissionState) => void,
-): Promise<() => void> {
+export async function watchPermission(kind, onChange) {
   if (!navigator.permissions?.query) return () => {};
   try {
-    const status = await navigator.permissions.query({ name: kind as PermissionName });
-    const handler = (): void => {
+    const status = await navigator.permissions.query({ name: kind });
+    const handler = () => {
       onChange(status.state);
     };
     if (typeof status.addEventListener === "function") {
@@ -167,12 +133,11 @@ export async function watchPermission(
   }
 }
 
-export function getAudioContextConstructor(): typeof AudioContext | null {
-  const win = window as Window & { webkitAudioContext?: typeof AudioContext };
-  return window.AudioContext ?? win.webkitAudioContext ?? null;
+export function getAudioContextConstructor() {
+  return window.AudioContext ?? window.webkitAudioContext ?? null;
 }
 
-export function permissionLabel(state: PermissionState): string {
+export function permissionLabel(state) {
   switch (state) {
     case "granted":
       return "Allowed";
