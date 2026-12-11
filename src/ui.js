@@ -66,6 +66,10 @@ const markup = `
             <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3.5 10.5 8 15l8.5-10" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
             Check my devices
           </button>
+          <button class="button button-success" id="ready-to-join" type="button" hidden>
+            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3.5 10.5 8 15l8.5-10" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Ready to join
+          </button>
           <button class="button button-outline" id="readiness-troubleshoot" type="button" hidden>Fix issues below</button>
         </div>
       </article>
@@ -342,6 +346,7 @@ export function startApp(root) {
     const copy = byId("readiness-copy");
     const dot = byId("readiness-dot");
     const summary = byId("readiness-summary");
+    const readyButton = byId("ready-to-join");
     const fixButton = byId("readiness-troubleshoot");
     title.className = "readiness-title";
     dot.className = "readiness-dot";
@@ -370,6 +375,7 @@ export function startApp(root) {
     } else {
       summary.hidden = true;
     }
+    readyButton.hidden = readiness.state !== "ready";
     fixButton.hidden = readiness.state !== "issues";
   };
   const renderSystemInfo = () => {
@@ -1374,6 +1380,11 @@ export function startApp(root) {
 
   root.querySelector(".brand")?.addEventListener("click", (event) => event.preventDefault());
   byId("run-check").addEventListener("click", () => void runChecks());
+  byId("ready-to-join").addEventListener("click", () => {
+    if (getReadiness().state !== "ready") return;
+    setText("readiness-copy", "All checks passed — you can return to your live class tab or window to join now.");
+    addHistory("Confirmed ready to join class (camera, microphone, and speakers verified).");
+  });
   byId("readiness-troubleshoot").addEventListener("click", () => {
     const readiness = getReadiness();
     if (!readiness.primaryProblem) return;
