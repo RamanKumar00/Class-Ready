@@ -38,44 +38,24 @@ A browser-only pre-class readiness check and troubleshooting assistant for **cam
 ## Tech Stack
 
 - **HTML5 & CSS3** — Semantic markup and responsive layout for desktop, tablet, and mobile viewports.
-- **Vanilla JavaScript (ES Modules)** — Pure `.js` modules with no TypeScript, no frontend framework, and no backend.
+- **Vanilla JavaScript (ES Modules)** — Standard browser `.js` modules with no frontend framework, no TypeScript, and no backend.
 - **Native Browser APIs** — `MediaDevices` (`getUserMedia`, `enumerateDevices`, `devicechange`), Permissions API, Web Audio API (`AudioContext`, `AnalyserNode`, `OscillatorNode`), Clipboard API, and `sessionStorage`.
-- **Vite & Vitest** — Optional local dev server/bundler and unit test runner.
 
 ---
 
-## Run Locally (Pure HTML, CSS & JS — No Build Step Required)
-
-Because ClassReady uses standard HTML5, CSS3, and native browser JavaScript ES modules (`./src/main.js` and `./src/styles.css`), **you do not need Node.js, TypeScript, or any build step** to run it:
+## How to Run Locally
 
 1. **Clone or download the repository:**
    ```bash
    git clone https://github.com/RamanKumar00/Class-Ready.git
    cd Class-Ready
    ```
-2. **Start any local static HTTP server** (choose one):
-   - **VS Code Live Server:** Open the folder in VS Code and click **Go Live** on [`index.html`](index.html).
-   - **Python (built-in):**
-     ```bash
-     python -m http.server 5173
-     ```
-   - **Or static file server / hosting:** Deploy directly to GitHub Pages, Netlify, or Vercel.
-3. Open `http://localhost:5173/` in your browser.
-4. Click **Check my devices** and choose **Allow** when prompted.
+2. **Open with a local static server:**
+   - Open the folder in VS Code and click **Go Live** (Live Server extension) on [`index.html`](index.html), **or** host the files on any static web server (such as GitHub Pages, Netlify, or Vercel).
+   - Open the local `http://localhost` URL shown in your browser.
+3. Click **Check my devices** and choose **Allow** when prompted.
 
-> **Why use a local server instead of opening `index.html` directly (`file://`)?**
-> Browsers restrict JavaScript ES module imports (`<script type="module">`) and block camera/microphone `getUserMedia()` permissions on `file://` URLs, whereas `http://localhost` (and `https://`) is treated as a trusted secure context.
-
-### Optional: Vite Dev Server & Automated Tests
-
-`package.json` includes `vite` and `vitest` solely as optional developer utilities (for running the unit test suite or creating a minified bundle):
-
-```bash
-npm install
-npm test        # Run the 14 Vitest unit tests
-npm run dev     # Optional Vite static dev server (http://localhost:5173/)
-npm run build   # Optional minified production bundle in dist/
-```
+> **Why a local `http://localhost` or `https://` URL is required:** Browsers block JavaScript ES module imports (`<script type="module">`) and restrict `getUserMedia()` camera/microphone permissions on `file://` URLs, while `http://localhost` and `https://` are treated as secure contexts.
 
 ---
 
@@ -87,15 +67,15 @@ npm run build   # Optional minified production bundle in dist/
 - [`src/troubleshooting.js`](src/troubleshooting.js) — Context-aware troubleshooting step generator and suspected-cause classifier.
 - [`src/ui.js`](src/ui.js) — UI rendering, independent camera/microphone `getUserMedia` lifecycle, live preview, Web Audio microphone meter, speaker tone test, device switching & baseline fallback, resource cleanup, `sessionStorage` history, and support diagnostics.
 - [`src/styles.css`](src/styles.css) — Responsive desktop, tablet, and mobile styling.
-- [`tests/system.test.js`](tests/system.test.js) & [`tests/troubleshooting.test.js`](tests/troubleshooting.test.js) — Vitest unit tests.
+- [`tests/system.test.js`](tests/system.test.js) & [`tests/troubleshooting.test.js`](tests/troubleshooting.test.js) — Automated Vitest unit tests.
 
 ---
 
-## Browser & OS Testing
+## Testing & Verification
 
 - **Automated Unit Tests (`npm test`):** 14 Vitest tests across 2 files pass, verifying browser/OS detection, Client Hints, permission label mapping, troubleshooting step generation (blocked, dismissed, busy, missing, invalid device, unsupported API, insecure HTTP, external-device fallback), and suspected-cause classification.
-- **Build & Syntax Checks:** `node --check` on all `src/*.js` modules, `npm run build` (`vite build`), `npm run dev`, and `npm run preview` succeeded.
-- **Manual Browser Verification:** Verified locally on Windows in **Microsoft Edge** (`localhost`, camera & microphone active). Additional testing across the latest **Google Chrome**, **Firefox**, or **Safari** with multi-device external hardware is recommended before production class use.
+- **Syntax & Bundle Verification:** `node --check` on all `src/*.js` modules and `npm run build` pass cleanly.
+- **Manual Browser Verification:** Verified locally on Windows in **Microsoft Edge** (`localhost`, camera & microphone active). Additional verification across the latest **Google Chrome**, **Firefox**, or **Safari** with multi-device external hardware is recommended before production class use.
 
 ---
 
@@ -115,12 +95,3 @@ AI assistance was used to scaffold, debug, and review the HTML/CSS/JavaScript im
 
 - *"Build a vanilla JavaScript browser device check that independently requests camera and microphone access and classifies common media errors without overstating what the browser can detect."*
 - *"Audit the existing ClassReady application for media lifecycle race conditions, device-switching bugs, troubleshooting edge cases, diagnostics completeness, and responsive layout issues."*
-
----
-
-## Optional Developer Scripts
-
-- `npm test` — run Vitest unit tests (`vitest run`).
-- `npm run dev` — optional Vite local static server.
-- `npm run build` — optional minified production bundle in `dist/`.
-- `npm run preview` — preview the bundled `dist/` folder.
