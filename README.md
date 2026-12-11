@@ -64,16 +64,17 @@ A browser-only pre-class readiness check and troubleshooting assistant for **cam
 - [`index.html`](index.html) — Application shell (`#app`), stylesheet link (`./src/styles.css`), and ES module entry script (`./src/main.js`).
 - [`src/main.js`](src/main.js) — Application bootstrapper that mounts the UI into `#app`.
 - [`src/system.js`](src/system.js) — Browser/OS detection (with User-Agent Client Hints fallback), Permissions API querying & `change` watching, and `AudioContext` constructor resolution.
+- [`src/readiness.js`](src/readiness.js) — Centralized overall class readiness state machine (`Not checked yet`, `Checking your devices`, `Checks incomplete`, `Ready for class!`, `Issues found`).
 - [`src/troubleshooting.js`](src/troubleshooting.js) — Context-aware troubleshooting step generator and suspected-cause classifier.
 - [`src/ui.js`](src/ui.js) — UI rendering, independent camera/microphone `getUserMedia` lifecycle, live preview, Web Audio microphone meter, speaker tone test, device switching & baseline fallback, resource cleanup, `sessionStorage` history, and support diagnostics.
 - [`src/styles.css`](src/styles.css) — Responsive desktop, tablet, and mobile styling.
-- [`tests/system.test.js`](tests/system.test.js) & [`tests/troubleshooting.test.js`](tests/troubleshooting.test.js) — Automated Vitest unit tests.
+- [`tests/readiness.test.js`](tests/readiness.test.js), [`tests/system.test.js`](tests/system.test.js), & [`tests/troubleshooting.test.js`](tests/troubleshooting.test.js) — Automated Vitest unit tests.
 
 ---
 
 ## Testing & Verification
 
-- **Automated Unit Tests (`npm test`):** 14 Vitest tests across 2 files pass, verifying browser/OS detection, Client Hints, permission label mapping, troubleshooting step generation (blocked, dismissed, busy, missing, invalid device, unsupported API, insecure HTTP, external-device fallback), and suspected-cause classification.
+- **Automated Unit Tests (`npm test`):** 24 Vitest tests across 3 files pass, verifying overall readiness states, browser/OS detection, Client Hints, permission label mapping, troubleshooting step generation (blocked, dismissed, busy, missing, invalid device, unsupported API, insecure HTTP, external-device fallback), and suspected-cause classification.
 - **Manual Browser Verification:** Verified locally on Windows in **Microsoft Edge** (`localhost`, camera & microphone active). Additional verification across the latest **Google Chrome**, **Firefox**, or **Safari** with multi-device external hardware is recommended before production class use.
 
 ---

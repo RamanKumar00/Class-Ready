@@ -1,3 +1,4 @@
+import { calculateReadiness } from "./readiness.js";
 import {
   getAudioContextConstructor,
   getSystemInfo,
@@ -58,11 +59,15 @@ const markup = `
       <article class="panel readiness-panel" aria-live="polite">
         <p class="eyebrow">CLASS READINESS</p>
         <div class="readiness-line"><span class="readiness-dot" id="readiness-dot"></span><h2 id="readiness-title">Not checked yet</h2></div>
-        <p id="readiness-copy">Run the checks below to see if you’re ready to join.</p>
-        <button class="button button-primary" id="run-check" type="button">
-          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3.5 10.5 8 15l8.5-10" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          Check my devices
-        </button>
+        <p id="readiness-copy">Check your camera, microphone and speakers before joining your class.</p>
+        <ul class="readiness-summary" id="readiness-summary" hidden></ul>
+        <div class="readiness-actions">
+          <button class="button button-primary" id="run-check" type="button">
+            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3.5 10.5 8 15l8.5-10" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Check my devices
+          </button>
+          <button class="button button-outline" id="readiness-troubleshoot" type="button" hidden>Fix issues below</button>
+        </div>
       </article>
     </section>
 
@@ -318,39 +323,54 @@ export function startApp(root) {
     pill.textContent = displayStatus[status];
     pill.className = `status-pill status-${status}`;
   };
+  const getReadiness = () =>
+    calculateReadiness({
+      secureContext: system.secureContext,
+      mediaDevicesAvailable: system.mediaDevicesAvailable,
+      camera: cameraTest,
+      microphone: {
+        ...microphoneTest,
+        awaitingSpeech: Boolean(microphoneStream && microphoneTest.status === "checking" && !microphoneSignalDetected),
+      },
+      speaker: { status: speakerTest, error: speakerError },
+      cameraPermission,
+      microphonePermission,
+    });
   const updateReadiness = () => {
-    const statuses = [cameraTest.status, microphoneTest.status, speakerTest];
-    const ready = system.secureContext && statuses.every((status) => status === "passed");
-    const hasFailure = !system.secureContext || statuses.includes("failed");
+    const readiness = getReadiness();
     const title = byId("readiness-title");
     const copy = byId("readiness-copy");
     const dot = byId("readiness-dot");
+    const summary = byId("readiness-summary");
+    const fixButton = byId("readiness-troubleshoot");
     title.className = "readiness-title";
     dot.className = "readiness-dot";
-    if (ready) {
-      title.textContent = "Ready for class";
-      copy.textContent = "Your camera, microphone and speakers are ready to go.";
+    title.textContent = readiness.heading;
+    copy.textContent = readiness.description;
+    if (readiness.state === "ready") {
       title.classList.add("text-success");
       dot.classList.add("dot-success");
-    } else if (hasFailure) {
-      title.textContent = "Issues found";
-      copy.textContent = "Try the troubleshooting steps below, then check your devices again.";
+    } else if (readiness.state === "issues") {
       title.classList.add("text-error");
       dot.classList.add("dot-error");
-    } else if (statuses.includes("checking")) {
-      title.textContent = "Checking your devices…";
-      copy.textContent = "Please answer any permission prompt in your browser.";
+    } else if (readiness.state === "checking") {
       dot.classList.add("dot-checking");
-    } else if (cameraTest.status === "passed" && microphoneTest.status === "passed" && speakerTest === "not-tested") {
-      title.textContent = "Almost ready — check speakers next";
-      copy.textContent = "Your camera and microphone work. Next, click “Play sound” in the Speakers box below.";
-    } else if (speakerTest === "passed" && (cameraTest.status === "not-tested" || microphoneTest.status === "not-tested")) {
-      title.textContent = "Almost ready — check camera & mic";
-      copy.textContent = "Your speakers work. Click “Check my devices” above to test your camera and microphone.";
-    } else {
-      title.textContent = "Not checked yet";
-      copy.textContent = "Run the checks below to see if you’re ready to join.";
     }
+    summary.replaceChildren();
+    if (readiness.details.length > 0) {
+      for (const detail of readiness.details) {
+        const item = document.createElement("li");
+        item.textContent = detail;
+        if (readiness.state === "ready") item.className = "is-ok";
+        else if (readiness.state === "issues") item.className = "is-issue";
+        else item.className = "is-pending";
+        summary.append(item);
+      }
+      summary.hidden = false;
+    } else {
+      summary.hidden = true;
+    }
+    fixButton.hidden = readiness.state !== "issues";
   };
   const renderSystemInfo = () => {
     setText("browser-info", system.browserVersion ? `${system.browser} ${system.browserVersion}` : system.browser);
@@ -392,6 +412,9 @@ export function startApp(root) {
   const errorMessage = (kind, name) => {
     if (!system.secureContext) {
       return "This page is not secure. Open the class link over HTTPS to use your devices.";
+    }
+    if (name === "BlackPreview") {
+      return "You reported a black camera screen. Check for a lens cover or switch cameras, then run the check again.";
     }
     if (name === "NotSupportedError") {
       return `This browser does not support ${kind} access on this page. Try the latest Chrome, Edge, Firefox, or Safari.`;
@@ -527,7 +550,7 @@ export function startApp(root) {
 
       silentMicTimer = window.setTimeout(() => {
         if (generation !== checkGeneration || requestId !== deviceRequestIds.microphone) return;
-        if (!microphoneSignalDetected && microphoneTest.status === "passed" && audioContext?.state === "running") {
+        if (!microphoneSignalDetected && microphoneStream && audioContext?.state === "running") {
           setText("meter-label", "No sound detected yet");
           setText(
             "microphone-message",
@@ -554,13 +577,19 @@ export function startApp(root) {
           if (level > 3) {
             if (!microphoneSignalDetected) {
               microphoneSignalDetected = true;
-              if (microphoneTest.status === "passed") {
+              if (microphoneTest.status !== "passed") {
+                setTest("microphone", { status: "passed" });
+                recordWorkingDevice("microphone", stream);
+                addHistory(
+                  `Microphone check passed — sound detected (${lastWorkingDevice.microphone?.label ?? selectedDeviceLabel("microphone")}).`,
+                );
+              } else {
                 setText("microphone-message", "Microphone is active. Sound is being detected.");
               }
             }
             setText("meter-label", "Sound detected");
           } else if (microphoneSignalDetected || silentMicTimer !== 0) {
-            setText("meter-label", "Listening…");
+            setText("meter-label", microphoneSignalDetected ? "Listening…" : "Speak to test");
           }
         }
         animationFrame = window.requestAnimationFrame(paint);
@@ -728,7 +757,12 @@ export function startApp(root) {
           ? "Camera preview is active."
           : "Microphone is active. Speak to see the input level.";
     } else if (test.status === "checking") {
-      message = "Waiting for browser access…";
+      message =
+        kind === "microphone" && microphoneStream
+          ? audioContext?.state === "suspended"
+            ? "Microphone connected, but audio detection is paused. Click the microphone meter above, then speak."
+            : "Microphone connected. Speak a few words to confirm sound is picked up."
+          : "Waiting for browser access…";
     } else {
       message =
         kind === "camera"
@@ -799,6 +833,10 @@ export function startApp(root) {
     troubleshootingSolved = false;
     stepIndex = 0;
     byId("problem-select").value = problem;
+    if (problem === "black-screen" && cameraTest.status !== "failed") {
+      setTest("camera", { status: "failed", error: "BlackPreview" });
+      addHistory("Reported black camera preview — camera marked as needs attention.");
+    }
     const latestError =
       problem === "microphone" ? microphoneTest.error : problem === "speaker" ? speakerError : cameraTest.error ?? microphoneTest.error;
     const targetKind =
@@ -899,21 +937,33 @@ export function startApp(root) {
         cameraStream = nextStream;
         attachTrackListeners("camera", nextStream, generation, requestId);
         updatePreview();
-      } else {
-        microphoneStream = nextStream;
-        attachTrackListeners("microphone", nextStream, generation, requestId);
-        await startMicrophoneMeter(microphoneStream, generation, requestId);
+        if (generation !== checkGeneration || requestId !== deviceRequestIds[kind]) return false;
+        await refreshPermissions();
+        if (generation !== checkGeneration || requestId !== deviceRequestIds[kind]) return false;
+        setTest(kind, { status: "passed" });
+        await refreshDeviceLists(generation);
+        if (generation !== checkGeneration || requestId !== deviceRequestIds[kind]) return false;
+        syncSelectToStream(kind, nextStream);
+        recordWorkingDevice(kind, nextStream);
+        addHistory(`Camera check passed (${lastWorkingDevice.camera?.label ?? selectedDeviceLabel("camera")}).`);
+        return true;
       }
+      microphoneStream = nextStream;
+      attachTrackListeners("microphone", nextStream, generation, requestId);
+      await startMicrophoneMeter(microphoneStream, generation, requestId);
       if (generation !== checkGeneration || requestId !== deviceRequestIds[kind]) return false;
       await refreshPermissions();
       if (generation !== checkGeneration || requestId !== deviceRequestIds[kind]) return false;
-      setTest(kind, { status: "passed" });
+      if (microphoneMeterError) {
+        setTest("microphone", { status: "failed", error: microphoneMeterError });
+        return false;
+      }
+      setTest("microphone", { status: microphoneSignalDetected ? "passed" : "checking" });
       await refreshDeviceLists(generation);
       if (generation !== checkGeneration || requestId !== deviceRequestIds[kind]) return false;
-      syncSelectToStream(kind, nextStream);
-      recordWorkingDevice(kind, nextStream);
-      addHistory(`${kind === "camera" ? "Camera" : "Microphone"} check passed (${lastWorkingDevice[kind]?.label ?? selectedDeviceLabel(kind)}).`);
-      return true;
+      syncSelectToStream("microphone", nextStream);
+      addHistory("Microphone connected — listening for audio input.");
+      return microphoneSignalDetected;
     } catch (error) {
       if (generation !== checkGeneration || requestId !== deviceRequestIds[kind]) return false;
       const name = errorName(error);
@@ -999,19 +1049,31 @@ export function startApp(root) {
         cameraStream = nextStream;
         attachTrackListeners("camera", nextStream, generation, requestId);
         updatePreview();
+        if (generation !== checkGeneration || requestId !== deviceRequestIds[kind]) return;
+        await refreshPermissions();
+        setTest(kind, { status: "passed" });
+        await refreshDeviceLists(generation);
+        if (generation !== checkGeneration || requestId !== deviceRequestIds[kind]) return;
+        syncSelectToStream(kind, nextStream);
+        recordWorkingDevice(kind, nextStream);
+        addHistory(`Switched camera to ${lastWorkingDevice.camera?.label ?? selectedDeviceLabel("camera")}.`);
       } else {
         microphoneStream = nextStream;
         attachTrackListeners("microphone", nextStream, generation, requestId);
         await startMicrophoneMeter(nextStream, generation, requestId);
+        if (generation !== checkGeneration || requestId !== deviceRequestIds[kind]) return;
+        await refreshPermissions();
+        if (microphoneMeterError) {
+          setTest("microphone", { status: "failed", error: microphoneMeterError });
+          beginTroubleshooting("microphone");
+          return;
+        }
+        setTest("microphone", { status: microphoneSignalDetected ? "passed" : "checking" });
+        await refreshDeviceLists(generation);
+        if (generation !== checkGeneration || requestId !== deviceRequestIds[kind]) return;
+        syncSelectToStream("microphone", nextStream);
+        addHistory(`Switched microphone to ${selectedDeviceLabel("microphone")} — speak to verify audio.`);
       }
-      if (generation !== checkGeneration || requestId !== deviceRequestIds[kind]) return;
-      await refreshPermissions();
-      setTest(kind, { status: "passed" });
-      await refreshDeviceLists(generation);
-      if (generation !== checkGeneration || requestId !== deviceRequestIds[kind]) return;
-      syncSelectToStream(kind, nextStream);
-      recordWorkingDevice(kind, nextStream);
-      addHistory(`Switched ${kind} to ${lastWorkingDevice[kind]?.label ?? selectedDeviceLabel(kind)}.`);
     } catch (error) {
       if (generation !== checkGeneration || requestId !== deviceRequestIds[kind]) return;
       stopStream(kind);
@@ -1047,6 +1109,9 @@ export function startApp(root) {
     button.disabled = true;
     speakerPending = false;
     speakerError = undefined;
+    speakerTest = "checking";
+    setCardStatus("speaker-status", speakerTest);
+    updateReadiness();
     byId("speaker-question").hidden = true;
     stopSpeakerResources();
     const AudioContextConstructor = getAudioContextConstructor();
@@ -1179,8 +1244,11 @@ export function startApp(root) {
         ? `${system.operatingSystem} ${system.operatingSystemVersion}`
         : system.operatingSystem;
 
+    const readiness = getReadiness();
+
     return [
       "ClassReady support diagnostics",
+      `Overall class readiness: ${readiness.label}`,
       `Browser: ${browserText}`,
       `Operating system: ${osText}`,
       `Secure context: ${system.secureContext ? "Yes" : "No"}`,
@@ -1193,6 +1261,7 @@ export function startApp(root) {
       `Selected microphone: ${selectedDeviceLabel("microphone")}`,
       `Last working baseline: Camera: ${lastWorkingDevice.camera?.label ?? "None yet"}; Microphone: ${lastWorkingDevice.microphone?.label ?? "None yet"}`,
       `Checks: camera ${displayStatus[cameraTest.status]}; microphone ${displayStatus[microphoneTest.status]}; speakers ${displayStatus[speakerTest]}`,
+      `Incomplete checks: ${readiness.remaining.length ? readiness.remaining.join(", ") : "None"}`,
       `Speaker response: ${speakerResponse === "heard" ? "User heard sound" : speakerResponse === "not-heard" ? "User did not hear sound" : "Not answered yet"}`,
       `Errors: ${errors.length ? errors.join("; ") : "None reported"}`,
       `Suspected causes: ${causes.length ? causes.join("; ") : "None"}`,
@@ -1305,6 +1374,12 @@ export function startApp(root) {
 
   root.querySelector(".brand")?.addEventListener("click", (event) => event.preventDefault());
   byId("run-check").addEventListener("click", () => void runChecks());
+  byId("readiness-troubleshoot").addEventListener("click", () => {
+    const readiness = getReadiness();
+    if (!readiness.primaryProblem) return;
+    beginTroubleshooting(readiness.primaryProblem);
+    byId("trouble-step").scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+  });
   byId("reset-checks").addEventListener("click", reset);
   byId("camera-select").addEventListener("change", () => void changeDevice("camera"));
   byId("microphone-select").addEventListener("change", () => void changeDevice("microphone"));
@@ -1357,12 +1432,22 @@ export function startApp(root) {
     deviceChangeCleanup = () => navigator.mediaDevices?.removeEventListener("devicechange", onDeviceChange);
   }
 
+  const onVisibilityChange = () => {
+    if (document.visibilityState !== "visible") return;
+    void refreshPermissions().then(() => updateReadiness());
+    if (hasEnumeratedDevices.camera || hasEnumeratedDevices.microphone) {
+      void refreshDeviceLists(checkGeneration);
+    }
+  };
+  document.addEventListener("visibilitychange", onVisibilityChange);
+
   const onPageHide = () => {
     cleanupAllMedia();
     permissionCleanups.forEach((cleanup) => cleanup());
     permissionCleanups = [];
     deviceChangeCleanup?.();
     deviceChangeCleanup = null;
+    document.removeEventListener("visibilitychange", onVisibilityChange);
   };
   window.addEventListener("pagehide", onPageHide, { once: true });
 

@@ -183,6 +183,9 @@ export function describeSuspectedCause(kind, error, permission, system) {
     return `Browser does not support MediaDevices API for ${kind}`;
   }
   if (!error) return "None";
+  if (error === "BlackPreview") {
+    return "User reported a black camera preview (possible lens cover, privacy shutter, or inactive camera device)";
+  }
   if (error === "NotFoundError" || error === "DevicesNotFoundError") {
     return `No ${kind} hardware detected or device is disconnected`;
   }
