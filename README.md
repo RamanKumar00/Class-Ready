@@ -68,13 +68,13 @@ A browser-only pre-class readiness check and troubleshooting assistant for **cam
 - [`src/troubleshooting.js`](src/troubleshooting.js) — Context-aware troubleshooting step generator and suspected-cause classifier.
 - [`src/ui.js`](src/ui.js) — UI rendering, independent camera/microphone `getUserMedia` lifecycle, live preview, Web Audio microphone meter, speaker tone test, device switching & baseline fallback, resource cleanup, `sessionStorage` history, and support diagnostics.
 - [`src/styles.css`](src/styles.css) — Responsive desktop, tablet, and mobile styling.
-- [`tests/readiness.test.js`](tests/readiness.test.js), [`tests/system.test.js`](tests/system.test.js), & [`tests/troubleshooting.test.js`](tests/troubleshooting.test.js) — Automated Vitest unit tests.
+- [`tests/readiness.test.js`](tests/readiness.test.js), [`tests/system.test.js`](tests/system.test.js), & [`tests/troubleshooting.test.js`](tests/troubleshooting.test.js) — Zero-dependency unit tests (`node --test`).
 
 ---
 
 ## Testing & Verification
 
-- **Automated Unit Tests (`npm test`):** 24 Vitest tests across 3 files pass, verifying overall readiness states, browser/OS detection, Client Hints, permission label mapping, troubleshooting step generation (blocked, dismissed, busy, missing, invalid device, unsupported API, insecure HTTP, external-device fallback), and suspected-cause classification.
+- **Automated Unit Tests (`node --test`):** 24 zero-dependency tests across 3 files pass, verifying overall readiness states, browser/OS detection, Client Hints, permission label mapping, troubleshooting step generation (blocked, dismissed, busy, missing, invalid device, unsupported API, insecure HTTP, external-device fallback), and suspected-cause classification.
 - **Manual Browser Verification:** Verified locally on Windows in **Microsoft Edge** (`localhost`, camera & microphone active). Additional verification across the latest **Google Chrome**, **Firefox**, or **Safari** with multi-device external hardware is recommended before production class use.
 
 ---

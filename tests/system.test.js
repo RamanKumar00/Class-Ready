@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
 import { detectSystem, permissionLabel } from "../src/system.js";
 
 const defaults = {
@@ -13,9 +14,9 @@ describe("detectSystem", () => {
       ...defaults,
       userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36 Edg/124.0.0.0",
     });
-    expect(result.browser).toBe("Microsoft Edge");
-    expect(result.operatingSystem).toBe("Windows");
-    expect(result.operatingSystemVersion).toBe("10 or 11");
+    assert.equal(result.browser, "Microsoft Edge");
+    assert.equal(result.operatingSystem, "Windows");
+    assert.equal(result.operatingSystemVersion, "10 or 11");
   });
 
   it("recognizes iPhone Safari and reports its available version", () => {
@@ -24,9 +25,9 @@ describe("detectSystem", () => {
       platform: "iPhone",
       userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 Version/17.4 Mobile/15E148 Safari/604.1",
     });
-    expect(result.browser).toBe("Safari");
-    expect(result.operatingSystem).toBe("iOS");
-    expect(result.operatingSystemVersion).toBe("17.4");
+    assert.equal(result.browser, "Safari");
+    assert.equal(result.operatingSystem, "iOS");
+    assert.equal(result.operatingSystemVersion, "17.4");
   });
 
   it("uses user-agent client hints where supplied", () => {
@@ -35,8 +36,8 @@ describe("detectSystem", () => {
       userAgent: "Mozilla/5.0 Chrome/124.0.0.0 Safari/537.36",
       brands: [{ brand: "Microsoft Edge", version: "125" }],
     });
-    expect(result.browser).toBe("Microsoft Edge");
-    expect(result.browserVersion).toBe("125");
+    assert.equal(result.browser, "Microsoft Edge");
+    assert.equal(result.browserVersion, "125");
   });
 
   it("recognizes Firefox on macOS and handles ChromeOS and Android", () => {
@@ -45,24 +46,24 @@ describe("detectSystem", () => {
       platform: "MacIntel",
       userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:126.0) Gecko/20100101 Firefox/126.0",
     });
-    expect(macFirefox.browser).toBe("Mozilla Firefox");
-    expect(macFirefox.browserVersion).toBe("126.0");
-    expect(macFirefox.operatingSystem).toBe("macOS");
-    expect(macFirefox.operatingSystemVersion).toBe("10.15");
+    assert.equal(macFirefox.browser, "Mozilla Firefox");
+    assert.equal(macFirefox.browserVersion, "126.0");
+    assert.equal(macFirefox.operatingSystem, "macOS");
+    assert.equal(macFirefox.operatingSystemVersion, "10.15");
 
     const cros = detectSystem({
       ...defaults,
       userAgent: "Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36",
     });
-    expect(cros.operatingSystem).toBe("ChromeOS");
-    expect(cros.browser).toBe("Google Chrome");
+    assert.equal(cros.operatingSystem, "ChromeOS");
+    assert.equal(cros.browser, "Google Chrome");
 
     const android = detectSystem({
       ...defaults,
       userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/124.0.0.0 Mobile Safari/537.36",
     });
-    expect(android.operatingSystem).toBe("Android");
-    expect(android.operatingSystemVersion).toBe("14");
+    assert.equal(android.operatingSystem, "Android");
+    assert.equal(android.operatingSystemVersion, "14");
   });
 
   it("handles unknown browsers, unknown OS, and insecure contexts safely", () => {
@@ -72,18 +73,18 @@ describe("detectSystem", () => {
       secureContext: false,
       mediaDevicesAvailable: false,
     });
-    expect(unknown.browser).toBe("Other / unknown");
-    expect(unknown.operatingSystem).toBe("Unknown operating system");
-    expect(unknown.secureContext).toBe(false);
-    expect(unknown.mediaDevicesAvailable).toBe(false);
+    assert.equal(unknown.browser, "Other / unknown");
+    assert.equal(unknown.operatingSystem, "Unknown operating system");
+    assert.equal(unknown.secureContext, false);
+    assert.equal(unknown.mediaDevicesAvailable, false);
   });
 });
 
 describe("permissionLabel", () => {
   it("maps permission states to parent-friendly labels without misclassifying prompt", () => {
-    expect(permissionLabel("granted")).toBe("Allowed");
-    expect(permissionLabel("denied")).toBe("Blocked");
-    expect(permissionLabel("prompt")).toBe("Not granted yet");
-    expect(permissionLabel("unsupported")).toBe("Not reported by browser");
+    assert.equal(permissionLabel("granted"), "Allowed");
+    assert.equal(permissionLabel("denied"), "Blocked");
+    assert.equal(permissionLabel("prompt"), "Not granted yet");
+    assert.equal(permissionLabel("unsupported"), "Not reported by browser");
   });
 });

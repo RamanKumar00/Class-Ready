@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
 import { buildTroubleshootingSteps, describeSuspectedCause } from "../src/troubleshooting.js";
 
 const system = {
@@ -18,8 +19,8 @@ describe("buildTroubleshootingSteps", () => {
       cameraPermission: "prompt",
       microphonePermission: "prompt",
     });
-    expect(steps[0].title).toBe("Open the secure class page");
-    expect(steps).toHaveLength(1);
+    assert.equal(steps[0].title, "Open the secure class page");
+    assert.equal(steps.length, 1);
   });
 
   it("gives browser-specific permission guidance for blocked Firefox, Safari, Chrome, and Edge", () => {
@@ -29,8 +30,8 @@ describe("buildTroubleshootingSteps", () => {
       cameraPermission: "denied",
       microphonePermission: "prompt",
     });
-    expect(firefox[0].detail).toContain("Firefox");
-    expect(firefox[0].detail).toContain("address bar");
+    assert.ok(firefox[0].detail.includes("Firefox"));
+    assert.ok(firefox[0].detail.includes("address bar"));
 
     const safari = buildTroubleshootingSteps({
       problem: "microphone",
@@ -38,7 +39,7 @@ describe("buildTroubleshootingSteps", () => {
       cameraPermission: "granted",
       microphonePermission: "denied",
     });
-    expect(safari[0].detail).toContain("Safari > Settings > Websites");
+    assert.ok(safari[0].detail.includes("Safari > Settings > Websites"));
 
     const edge = buildTroubleshootingSteps({
       problem: "camera",
@@ -46,7 +47,7 @@ describe("buildTroubleshootingSteps", () => {
       cameraPermission: "denied",
       microphonePermission: "granted",
     });
-    expect(edge[0].detail).toContain("Site permissions");
+    assert.ok(edge[0].detail.includes("Site permissions"));
   });
 
   it("distinguishes missing, busy/hardware-fault, and invalid selected devices", () => {
@@ -71,10 +72,10 @@ describe("buildTroubleshootingSteps", () => {
       microphonePermission: "granted",
       error: "OverconstrainedError",
     });
-    expect(missing[0].title).toContain("Connect");
-    expect(busy[0].detail).toContain("another app");
-    expect(busy[0].detail).toContain("hardware or driver");
-    expect(invalidSelection[0].title).toContain("Choose another microphone");
+    assert.ok(missing[0].title.includes("Connect"));
+    assert.ok(busy[0].detail.includes("another app"));
+    assert.ok(busy[0].detail.includes("hardware or driver"));
+    assert.ok(invalidSelection[0].title.includes("Choose another microphone"));
   });
 
   it("checks operating-system privacy controls once without duplicate steps when browser permission is allowed", () => {
@@ -86,7 +87,7 @@ describe("buildTroubleshootingSteps", () => {
       error: "NotAllowedError",
     });
     const osSteps = steps.filter((step) => step.detail.includes("Privacy & security > Camera"));
-    expect(osSteps).toHaveLength(1);
+    assert.equal(osSteps.length, 1);
   });
 
   it("handles unsupported MediaDevices API gracefully", () => {
@@ -97,7 +98,7 @@ describe("buildTroubleshootingSteps", () => {
       microphonePermission: "unsupported",
       error: "NotSupportedError",
     });
-    expect(steps[0].title).toContain("Use a browser that supports");
+    assert.ok(steps[0].title.includes("Use a browser that supports"));
   });
 
   it("tells the user to retry after an unanswered browser permission prompt", () => {
@@ -107,8 +108,8 @@ describe("buildTroubleshootingSteps", () => {
       cameraPermission: "granted",
       microphonePermission: "prompt",
     });
-    expect(steps[0].detail).toContain("prompt was closed");
-    expect(steps[0].detail).toContain("Check my devices");
+    assert.ok(steps[0].detail.includes("prompt was closed"));
+    assert.ok(steps[0].detail.includes("Check my devices"));
   });
 
   it("suggests switching back to a previously working device when an external selection fails", () => {
@@ -120,27 +121,17 @@ describe("buildTroubleshootingSteps", () => {
       error: "NotReadableError",
       fallbackDeviceLabel: "Integrated Webcam",
     });
-    expect(steps[0].title).toContain("Switch back to your working camera");
-    expect(steps[0].detail).toContain("Integrated Webcam");
+    assert.ok(steps[0].title.includes("Switch back to your working camera"));
+    assert.ok(steps[0].detail.includes("Integrated Webcam"));
   });
 });
 
 describe("describeSuspectedCause", () => {
   it("distinguishes dismissed prompts, browser blocks, OS privacy blocks, and busy devices", () => {
-    expect(describeSuspectedCause("camera", "NotAllowedError", "prompt", system)).toContain(
-      "dismissed or left unanswered",
-    );
-    expect(describeSuspectedCause("camera", "NotAllowedError", "denied", system)).toContain(
-      "Browser site permission is blocked",
-    );
-    expect(describeSuspectedCause("camera", "NotAllowedError", "granted", system)).toContain(
-      "OS privacy setting",
-    );
-    expect(describeSuspectedCause("microphone", "NotReadableError", "granted", system)).toContain(
-      "hardware/driver fault",
-    );
-    expect(
-      describeSuspectedCause("camera", "SecurityError", "prompt", { ...system, secureContext: false }),
-    ).toContain("Insecure context");
+    assert.ok(describeSuspectedCause("camera", "NotAllowedError", "prompt", system).includes("dismissed or left unanswered"));
+    assert.ok(describeSuspectedCause("camera", "NotAllowedError", "denied", system).includes("Browser site permission is blocked"));
+    assert.ok(describeSuspectedCause("camera", "NotAllowedError", "granted", system).includes("OS privacy setting"));
+    assert.ok(describeSuspectedCause("microphone", "NotReadableError", "granted", system).includes("hardware/driver fault"));
+    assert.ok(describeSuspectedCause("camera", "SecurityError", "prompt", { ...system, secureContext: false }).includes("Insecure context"));
   });
 });
