@@ -91,7 +91,6 @@ A browser-only pre-class readiness check and troubleshooting assistant for **cam
 
 ## AI Usage Disclosure
 
-AI assistance was used to scaffold, debug, and review the HTML/CSS/JavaScript implementation, browser API edge cases, troubleshooting wording, unit tests, and documentation. Example prompts used:
+AI assistance was used to scaffold, debug, and review the HTML/CSS/JavaScript implementation, browser API edge cases, troubleshooting wording, unit tests, and documentation. Example prompt used:
 
-- *"Build a vanilla JavaScript browser device check that independently requests camera and microphone access and classifies common media errors without overstating what the browser can detect."*
-- *"Audit the existing ClassReady application for media lifecycle race conditions, device-switching bugs, troubleshooting edge cases, diagnostics completeness, and responsive layout issues."*
+- *"Build ClassReady — Device Check & Troubleshooting Assistant, a browser-only pre-class readiness tool for non-technical students, parents, and tutors using HTML5, CSS3, vanilla JavaScript (ES modules), and native browser APIs. Detect browser, OS, secure context, and permission states without requesting media automatically; run independent camera, audio-verified microphone, and speaker confirmation checks with device switching and working-device fallback; calculate overall Class Readiness states without false successes; provide browser/OS-specific troubleshooting across blocked, OS-restricted, busy, missing, dismissed, and insecure HTTP scenarios; and generate a sanitized copyable diagnostics report."*
