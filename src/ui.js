@@ -68,7 +68,7 @@ const markup = `
           </button>
           <button class="button button-success" id="ready-to-join" type="button" hidden>
             <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3.5 10.5 8 15l8.5-10" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            Ready to join
+            Ready for class
           </button>
           <button class="button button-outline" id="readiness-troubleshoot" type="button" hidden>Fix issues below</button>
         </div>
@@ -1382,8 +1382,8 @@ export function startApp(root) {
   byId("run-check").addEventListener("click", () => void runChecks());
   byId("ready-to-join").addEventListener("click", () => {
     if (getReadiness().state !== "ready") return;
-    setText("readiness-copy", "All checks passed — you can return to your live class tab or window to join now.");
-    addHistory("Confirmed ready to join class (camera, microphone, and speakers verified).");
+    setText("readiness-copy", "Your camera, microphone and speakers are working. You can return to your online class now.");
+    addHistory("Confirmed ready for class (camera, microphone, and speakers verified).");
   });
   byId("readiness-troubleshoot").addEventListener("click", () => {
     const readiness = getReadiness();
