@@ -44,26 +44,38 @@ A browser-only pre-class readiness check and troubleshooting assistant for **cam
 
 ---
 
-## Installation & Run Locally
+## Run Locally (Pure HTML, CSS & JS — No Build Step Required)
 
-1. **Clone the repository:**
+Because ClassReady uses standard HTML5, CSS3, and native browser JavaScript ES modules (`./src/main.js` and `./src/styles.css`), **you do not need Node.js, TypeScript, or any build step** to run it:
+
+1. **Clone or download the repository:**
    ```bash
    git clone https://github.com/RamanKumar00/Class-Ready.git
    cd Class-Ready
    ```
-2. **Run with Vite (recommended for local dev, Node.js 20.19+ or 22.12+):**
-   ```bash
-   npm install
-   npm run dev
-   ```
-   Or **serve directly without Vite** using any static HTTP server (since `index.html` loads `./src/styles.css` and `./src/main.js` directly):
-   ```bash
-   python -m http.server 5173
-   ```
+2. **Start any local static HTTP server** (choose one):
+   - **VS Code Live Server:** Open the folder in VS Code and click **Go Live** on [`index.html`](index.html).
+   - **Python (built-in):**
+     ```bash
+     python -m http.server 5173
+     ```
+   - **Or static file server / hosting:** Deploy directly to GitHub Pages, Netlify, or Vercel.
 3. Open `http://localhost:5173/` in your browser.
 4. Click **Check my devices** and choose **Allow** when prompted.
 
-> **Note on HTTPS:** Camera and microphone access requires a secure context (`https://`, or `http://localhost`). Non-localhost plain HTTP URLs (e.g., `http://192.168.x.x:5173`) intentionally trigger the insecure-context warning.
+> **Why use a local server instead of opening `index.html` directly (`file://`)?**
+> Browsers restrict JavaScript ES module imports (`<script type="module">`) and block camera/microphone `getUserMedia()` permissions on `file://` URLs, whereas `http://localhost` (and `https://`) is treated as a trusted secure context.
+
+### Optional: Vite Dev Server & Automated Tests
+
+`package.json` includes `vite` and `vitest` solely as optional developer utilities (for running the unit test suite or creating a minified bundle):
+
+```bash
+npm install
+npm test        # Run the 14 Vitest unit tests
+npm run dev     # Optional Vite static dev server (http://localhost:5173/)
+npm run build   # Optional minified production bundle in dist/
+```
 
 ---
 
@@ -106,9 +118,9 @@ AI assistance was used to scaffold, debug, and review the HTML/CSS/JavaScript im
 
 ---
 
-## Scripts
+## Optional Developer Scripts
 
-- `npm run dev` — start Vite development server.
 - `npm test` — run Vitest unit tests (`vitest run`).
-- `npm run build` — create a production bundle in `dist/`.
-- `npm run preview` — preview the production bundle locally.
+- `npm run dev` — optional Vite local static server.
+- `npm run build` — optional minified production bundle in `dist/`.
+- `npm run preview` — preview the bundled `dist/` folder.
