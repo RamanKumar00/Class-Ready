@@ -2,9 +2,9 @@
 
 A browser-only pre-class readiness check and troubleshooting assistant for **camera, microphone, and speakers**, built with **HTML5, CSS3, and vanilla JavaScript (ES modules)** using native browser APIs. All audio and video stay strictly on the user's device—nothing is recorded, stored remotely, or uploaded.
 
-## Demo Video
+## Demo Videos
 
-- **Walkthrough & Demo Recording:** [Watch on Google Drive](https://drive.google.com/file/d/13_usPVOHVCBIAcy-zdgsZyH61V1_ZN3o/view?usp=sharing)
+- **Walkthrough & Demo Recordings:** [Watch on Google Drive](https://drive.google.com/drive/folders/1Sx8Q94M5YpD5Uh4AqDdt7QSY4wguwcOd?usp=sharing)
 
 ---
 
