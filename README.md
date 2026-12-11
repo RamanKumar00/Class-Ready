@@ -74,7 +74,6 @@ A browser-only pre-class readiness check and troubleshooting assistant for **cam
 ## Testing & Verification
 
 - **Automated Unit Tests (`npm test`):** 14 Vitest tests across 2 files pass, verifying browser/OS detection, Client Hints, permission label mapping, troubleshooting step generation (blocked, dismissed, busy, missing, invalid device, unsupported API, insecure HTTP, external-device fallback), and suspected-cause classification.
-- **Syntax & Bundle Verification:** `node --check` on all `src/*.js` modules and `npm run build` pass cleanly.
 - **Manual Browser Verification:** Verified locally on Windows in **Microsoft Edge** (`localhost`, camera & microphone active). Additional verification across the latest **Google Chrome**, **Firefox**, or **Safari** with multi-device external hardware is recommended before production class use.
 
 ---
