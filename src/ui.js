@@ -46,7 +46,7 @@ const markup = `
       <article class="panel system-panel">
         <div class="section-heading">
           <div><p class="eyebrow">YOUR DEVICE</p><h2>System information</h2></div>
-          <span class="info-symbol" title="Browser and device details are read locally">i</span>
+          <span class="info-symbol" aria-hidden="true" title="Browser and device details are read locally">i</span>
         </div>
         <div class="system-grid">
           <div class="info-item"><span>Browser</span><strong id="browser-info">Checking…</strong></div>
@@ -84,7 +84,7 @@ const markup = `
           </div>
           <label class="field-label" for="camera-select">Camera</label>
           <select class="device-select" id="camera-select" disabled><option value="">Run the check to find cameras</option></select>
-          <p class="card-message" id="camera-message">Your camera is not active until you choose to run the check.</p>
+          <p class="card-message" id="camera-message" aria-live="polite">Your camera is not active until you choose to run the check.</p>
           <button class="button button-secondary fallback-button" id="camera-fallback" type="button" hidden></button>
           <button class="text-button trouble-shortcut" data-problem="black-screen" type="button">Camera looks black?</button>
         </article>
@@ -102,7 +102,7 @@ const markup = `
           </div>
           <label class="field-label" for="microphone-select">Microphone</label>
           <select class="device-select" id="microphone-select" disabled><option value="">Run the check to find microphones</option></select>
-          <p class="card-message" id="microphone-message">Your microphone is not active until you choose to run the check.</p>
+          <p class="card-message" id="microphone-message" aria-live="polite">Your microphone is not active until you choose to run the check.</p>
           <button class="button button-secondary fallback-button" id="microphone-fallback" type="button" hidden></button>
           <button class="text-button trouble-shortcut" data-problem="microphone" type="button">Others can’t hear me?</button>
         </article>
@@ -122,7 +122,7 @@ const markup = `
             <p>Did you hear the sound?</p>
             <div class="speaker-answers"><button class="button button-success" id="heard-yes" type="button">Yes, I heard it</button><button class="button button-outline" id="heard-no" type="button">No</button></div>
           </div>
-          <p class="card-message" id="speaker-message">This plays a brief tone; it cannot measure speaker volume.</p>
+          <p class="card-message" id="speaker-message" aria-live="polite">This plays a brief tone; it cannot measure speaker volume.</p>
           <button class="text-button trouble-shortcut" data-problem="speaker" type="button">I can’t hear anyone?</button>
         </article>
       </div>
@@ -337,10 +337,19 @@ export function startApp(root) {
       copy.textContent = "Try the troubleshooting steps below, then check your devices again.";
       title.classList.add("text-error");
       dot.classList.add("dot-error");
+    } else if (statuses.includes("checking")) {
+      title.textContent = "Checking your devices…";
+      copy.textContent = "Please answer any permission prompt in your browser.";
+      dot.classList.add("dot-checking");
+    } else if (cameraTest.status === "passed" && microphoneTest.status === "passed" && speakerTest === "not-tested") {
+      title.textContent = "Almost ready — check speakers next";
+      copy.textContent = "Your camera and microphone work. Next, click “Play sound” in the Speakers box below.";
+    } else if (speakerTest === "passed" && (cameraTest.status === "not-tested" || microphoneTest.status === "not-tested")) {
+      title.textContent = "Almost ready — check camera & mic";
+      copy.textContent = "Your speakers work. Click “Check my devices” above to test your camera and microphone.";
     } else {
-      title.textContent = statuses.includes("checking") ? "Checking your devices…" : "Not checked yet";
+      title.textContent = "Not checked yet";
       copy.textContent = "Run the checks below to see if you’re ready to join.";
-      if (statuses.includes("checking")) dot.classList.add("dot-checking");
     }
   };
   const renderSystemInfo = () => {
@@ -351,9 +360,14 @@ export function startApp(root) {
         ? `${system.operatingSystem} ${system.operatingSystemVersion}`
         : system.operatingSystem,
     );
-    setText("secure-info", system.secureContext ? "Secure (HTTPS)" : "Not secure (HTTP)");
+    const secureLabel = !system.secureContext
+      ? "Not secure (HTTP)"
+      : window.location.protocol === "https:"
+        ? "Secure (HTTPS)"
+        : "Secure (local test)";
+    setText("secure-info", secureLabel);
     byId("secure-info").className = system.secureContext ? "system-good" : "system-bad";
-    setText("api-info", system.mediaDevicesAvailable ? "Browser API available" : "Not available in this browser");
+    setText("api-info", system.mediaDevicesAvailable ? "Supported by browser" : "Not supported in this browser");
     byId("api-info").className = system.mediaDevicesAvailable ? "system-good" : "system-bad";
     updateReadiness();
   };
@@ -404,7 +418,7 @@ export function startApp(root) {
       }
       return `Access to the ${kind} was not allowed. Check this website’s permission and your device privacy settings.`;
     }
-    return `The ${kind} could not be started (${name}). Try another device or ask support for help.`;
+    return `The ${kind} could not be started. Try choosing another ${kind} or copy your diagnostics below for support.`;
   };
   const selectedDeviceId = (kind) => byId(kind === "camera" ? "camera-select" : "microphone-select").value;
   const selectedDeviceLabel = (kind) => {
@@ -557,7 +571,7 @@ export function startApp(root) {
       const name = errorName(error);
       microphoneMeterError = name;
       stopMicrophoneMeter();
-      setText("meter-label", `Input level unavailable (${name})`);
+      setText("meter-label", "Input level unavailable");
       addHistory(`Microphone opened, but its level meter could not start (${name}).`);
     }
   };
@@ -1078,7 +1092,7 @@ export function startApp(root) {
       setCardStatus("speaker-status", speakerTest);
       setText(
         "speaker-message",
-        `The sound could not be played (${name}). Check your browser or device audio settings and try again.`,
+        "The sound could not be played right now. Check that your browser isn’t muted, then click Play sound again.",
       );
       addHistory(`Speaker test could not play a sound (${name}).`);
       updateReadiness();
@@ -1289,6 +1303,7 @@ export function startApp(root) {
     }
   };
 
+  root.querySelector(".brand")?.addEventListener("click", (event) => event.preventDefault());
   byId("run-check").addEventListener("click", () => void runChecks());
   byId("reset-checks").addEventListener("click", reset);
   byId("camera-select").addEventListener("change", () => void changeDevice("camera"));
